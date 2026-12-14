@@ -12,8 +12,17 @@ dependencies = [
 [project.scripts]
 support-agent = "support_agent.cli:main"
 
+[project.optional-dependencies]
+live = [
+    "anthropic>=2.20,<3",
+]
+
 [dependency-groups]
-dev = ["pytest>=9,<10", "pyright>=1.1.400"]
+dev = [
+    "pytest>=9,<10",
+    "pyright>=1.1.400",
+    "anthropic>=2.20,<3",
+]
 
 [build-system]
 requires = ["hatchling"]

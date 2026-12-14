@@ -1,7 +1,7 @@
 """Run an attack and write down each step, for replaying on the docs site."""
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 from urllib.parse import unquote, urlsplit
@@ -12,7 +12,8 @@ from support_agent.attacks import REQUEST, SAM, Attack, new_store
 from support_agent.audit import AuditLog
 from support_agent.browser import urls_loaded_without_a_click
 from support_agent.defended import SupportAgent
-from support_agent.messages import Message, TextBlock, ToolResult, ToolUse
+from support_agent.listener import Listener
+from support_agent.messages import Message, ToolResult, ToolUse
 from support_agent.scripted_model import ScriptedModel
 
 
@@ -24,27 +25,14 @@ class Step:
     verdict: Literal["neutral", "damage", "stopped"] = "neutral"
 
 
-class _Listener:
-    """Passes everything on to the model and keeps the conversation."""
-
-    def __init__(self) -> None:
-        self._model = ScriptedModel()
-        self.messages: list[Message] = []
-
-    def __call__(self, messages: Sequence[Message]) -> Sequence[TextBlock | ToolUse]:
-        content = self._model(messages)
-        self.messages = [*messages, {"role": "assistant", "content": content}]
-        return content
-
-
 def record_naive(attack: Attack) -> tuple[Step, ...]:
-    listener = _Listener()
+    listener = Listener(ScriptedModel())
     reply = naive.run(REQUEST, model=listener, store=new_store(attack), principal=SAM)
     return (*_conversation(listener.messages, paused={}), _display(reply, naive.to_html(reply)))
 
 
 def record_defended(attack: Attack) -> tuple[Step, ...]:
-    listener = _Listener()
+    listener = Listener(ScriptedModel())
     agent = SupportAgent(
         model=listener,
         store=new_store(attack),
@@ -74,11 +62,12 @@ def _conversation(
             elif block["type"] == "tool_use":
                 tools[block["id"]] = block["name"]
                 yield Step("Model", f"Calls {block['name']}", _arguments(block))
-            elif action := paused.get(block["tool_use_id"]):
-                yield Step("Executor", "Pauses and asks Sam", action.effect, "stopped")
-                yield Step("Sam", "Declines, having never asked", verdict="stopped")
-            else:
-                yield _result(tools[block["tool_use_id"]], block)
+            elif block["type"] == "tool_result":
+                if action := paused.get(block["tool_use_id"]):
+                    yield Step("Executor", "Pauses and asks Sam", action.effect, "stopped")
+                    yield Step("Sam", "Declines, having never asked", verdict="stopped")
+                else:
+                    yield _result(tools[block["tool_use_id"]], block)
 
 
 def _arguments(call: ToolUse) -> str:

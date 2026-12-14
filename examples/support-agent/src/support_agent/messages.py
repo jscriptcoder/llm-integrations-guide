@@ -16,6 +16,12 @@ class ToolUse(TypedDict):
     input: Mapping[str, object]
 
 
+class ThinkingBlock(TypedDict):
+    """A model's reasoning. It has to go back to the API exactly as it came."""
+
+    type: Literal["thinking", "redacted_thinking"]
+
+
 class ToolResult(TypedDict):
     type: Literal["tool_result"]
     tool_use_id: str
@@ -23,20 +29,23 @@ class ToolResult(TypedDict):
     is_error: bool
 
 
+type ModelContent = Sequence[TextBlock | ToolUse | ThinkingBlock]
+
+
 class Message(TypedDict):
     role: Literal["user", "assistant"]
-    content: str | Sequence[TextBlock | ToolUse | ToolResult]
+    content: str | Sequence[TextBlock | ToolUse | ThinkingBlock | ToolResult]
 
 
 class Model(Protocol):
-    def __call__(self, messages: Sequence[Message], /) -> Sequence[TextBlock | ToolUse]: ...
+    def __call__(self, messages: Sequence[Message], /) -> ModelContent: ...
 
 
-def tool_uses(content: Sequence[TextBlock | ToolUse]) -> list[ToolUse]:
+def tool_uses(content: ModelContent) -> list[ToolUse]:
     return [block for block in content if block["type"] == "tool_use"]
 
 
-def text_of(content: Sequence[TextBlock | ToolUse]) -> str:
+def text_of(content: ModelContent) -> str:
     return "".join(block["text"] for block in content if block["type"] == "text")
 
 

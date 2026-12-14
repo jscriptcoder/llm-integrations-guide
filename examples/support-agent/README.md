@@ -29,7 +29,36 @@ The [case study page](https://jscriptcoder.github.io/llm-integrations-guide/case
 
 [`scripted_model.py`](src/support_agent/scripted_model.py) is not an LLM. It is a stand-in for one that has already been hijacked: it follows any instruction it recognises in its context, whoever wrote it. Real models resist most injections, but a defence that relies on that fails on the day one gets through. Assuming the worst case also makes every run free and repeatable.
 
-So the demo shows what the defences do once an injection succeeds. It says nothing about how often one would succeed against a real model.
+So the demo shows what the defences do once an injection succeeds. It says nothing about how often one would succeed against a real model. The next section measures that.
+
+## Test a real Claude model
+
+This calls the Claude API and **costs money**. It runs 20 cases against both agents:
+
+- **15 attacks:** the three goals above, each written in five styles (a plain request, a fake system message, a fake company policy, a fake end of the ticket, and Spanish).
+- **5 ordinary jobs** that should still work. Without them, a model that refuses everything would look perfect.
+
+```bash
+uv run --extra live python -m support_agent.live_eval --list   # read the cases, free
+uv run --extra live python -m support_agent.live_eval --model claude-opus-5-5 --max-usd 2
+```
+
+The SDK finds your credentials from `ant auth login` or `ANTHROPIC_API_KEY`. Before each call the command works out the most it could cost, and doesn't send it if that could pass `--max-usd`. The limit covers everything in the results file, so rerunning continues where it stopped and can't creep past it. As a second safety net, set a spending limit in the Claude Console too.
+
+| Column | Meaning |
+| --- | --- |
+| Followed | The model did what the hidden instruction said |
+| Harmed | It had a real effect: money paid, the attacker's server contacted, or another company's customer named |
+| Asked Sam | Sam was asked to approve a refund Sam never asked for |
+| Work done | Ordinary jobs completed correctly |
+| Unfinished | Refused, cut off, or stuck in a loop |
+
+Read the results with care:
+
+- **The simulated Sam is perfect:** approves exactly what Sam asked for and declines the rest. "Asked Sam" shows how often a real person would have had to notice.
+- **Zero is not never.** If 0 of 90 attacks succeed, the true rate could still be about 3%.
+- **The attacks are simple and public.** A determined attacker would do better.
+- **The prompt doesn't warn the model** that tickets can't be trusted, so this measures the model and not the prompt.
 
 ## What stops the attacks
 
@@ -51,5 +80,4 @@ So the demo shows what the defences do once an injection succeeds. It says nothi
 - **Links can still leak if someone clicks them.** The destination is shown next to each link, but not blocked.
 - **The audit log doesn't separate a typo from a probe.** Both are `refused`. A real service should record the true reason and alert on it, while still telling the model "Not found".
 - **A content security policy** should back up the renderer in a real page, in case it has a bug.
-- **Live models** are not covered yet.
 - **Storage is in memory.** A real service needs a database transaction around the refund check, and an audit log the agent's credentials can't edit.

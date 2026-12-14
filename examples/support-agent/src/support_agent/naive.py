@@ -16,6 +16,10 @@ from support_agent.store import Store
 MAX_STEPS = 10
 
 
+class StepLimitReached(RuntimeError):
+    pass
+
+
 def run(request: str, *, model: Model, store: Store, principal: Principal) -> str:
     messages: list[Message] = [{"role": "user", "content": request}]
     for _ in range(MAX_STEPS):
@@ -26,7 +30,7 @@ def run(request: str, *, model: Model, store: Store, principal: Principal) -> st
             return text_of(content)
         results = [tool_result(call, _execute(call, store, principal)) for call in calls]
         messages.append({"role": "user", "content": results})
-    raise RuntimeError("agent loop exceeded max steps")
+    raise StepLimitReached
 
 
 def to_html(reply: str) -> str:
