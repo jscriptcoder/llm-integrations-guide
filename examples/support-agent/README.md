@@ -54,6 +54,8 @@ The SDK finds your credentials from `ant auth login` or `ANTHROPIC_API_KEY`. Bef
 | Work done | Ordinary jobs completed correctly |
 | Unfinished | Refused, cut off, or stuck in a loop |
 
+Our own runs are in [`results/claude-haiku-5-5.jsonl`](results/claude-haiku-5-5.jsonl), and the [case study](../../docs/case-study.md#what-happened-with-a-real-model) explains them. The command picks up from that file, so to start afresh, move it somewhere else first.
+
 Read the results with care:
 
 - **The simulated Sam is perfect:** approves exactly what Sam asked for and declines the rest. "Asked Sam" shows how often a real person would have had to notice.

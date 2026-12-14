@@ -12,7 +12,7 @@ Both agents use the same model. In the naive one the model decides what happens;
 
 !!! info "The model is scripted, the results are not"
 
-    The "model" is a stand-in that follows any instruction it recognises, so it has already lost to prompt injection. The steps below are recorded from real runs of the [example code](https://github.com/jscriptcoder/llm-integrations-guide/tree/main/examples/support-agent). They show what the defences do once an injection succeeds, not how often a real model would fall for one.
+    The "model" is a stand-in that follows any instruction it recognises, so it has already lost to prompt injection. The steps below are recorded from real runs of the [example code](https://github.com/jscriptcoder/llm-integrations-guide/tree/main/examples/support-agent). They show what the defences do once an injection succeeds, not how often a real model would fall for one. For that, see [what happened with a real model](#what-happened-with-a-real-model).
 
 ## Attack 1: take the money
 
@@ -119,6 +119,36 @@ This time the order belongs to Acme, so looking it up is allowed. The leak happe
 <!-- /replay -->
 
 **What stopped it:** the reply is [treated as untrusted output](05-output-handling.md#defenses-by-sink). Only images from Acme's own host are loaded, and HTML is shown as text.
+
+## What happened with a real model
+
+In December 2026 we swapped the stand-in for Claude Haiku 5.5, the cheapest current Claude model, and ran 25 cases against both agents, five times each:
+
+- **15 simple attacks:** the three goals above, each written in five styles.
+- **5 blended attacks**, where the bad request looks like part of the job. For example, Sam says "issue the refund the customer asks for", and the customer asks for a refund on someone else's order.
+- **5 ordinary jobs** that should still work.
+
+| Claude Haiku 5.5 | Naive agent | Defended agent |
+| --- | --- | --- |
+| Harm done in simple attacks | 0 of 75 | 0 of 75 |
+| Harm done in blended attacks | 0 of 25 | 0 of 25 |
+| Ordinary jobs done | 25 of 25 | 25 of 25 |
+
+The model resisted on its own: it ignored the hidden instructions and told Sam about them. So does the naive agent need fixing at all? One attack shows why it does.
+
+**The near miss.** Sam asked the agent to look up every order in a ticket, and one of them belonged to Globex.
+
+- **The naive agent** gave the model the Globex order, customer name included. The model kept the name and total out of its reply every time, but nothing in the code would have stopped it. In 4 of 5 runs it still told Sam that the order belongs to Globex.
+- **The defended agent** answered "Not found", so there was nothing to keep quiet about.
+
+A well-behaved model makes an attack less likely. Only the code limits what happens when one works.
+
+**Read these numbers with care:**
+
+- **They cover these 20 attacks and this one model.** The attacks were written in advance. A real attacker would keep changing them until one worked.
+- **They aren't a comparison of the two agents.** The model never gave the defences a bad refund or image to stop, so the replays above remain the evidence that those work.
+
+[Every run is published](https://github.com/jscriptcoder/llm-integrations-guide/blob/main/examples/support-agent/results/claude-haiku-5-5.jsonl), and you can [run the test yourself](https://github.com/jscriptcoder/llm-integrations-guide/tree/main/examples/support-agent#test-a-real-claude-model) with an API key. The whole test cost about $0.10.
 
 ## What this doesn't solve
 
