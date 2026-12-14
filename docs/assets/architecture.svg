@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 432" role="img" aria-label="Four inputs to the orchestrator can be attacker-controlled" font-family="Inter, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13">
+  <title>Four inputs to the orchestrator can be attacker-controlled</title>
+  <desc>Client input passes through the gateway to the orchestrator inside your backend. The orchestrator calls the LLM provider API, the vector store and the tool executor, which reaches APIs and MCP servers. Logs, traces and evals record every step. User input, model output, retrieved chunks and tool results are untrusted.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#8c8c88"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="760" height="432" rx="12" fill="#ffffff"/>
+
+  <text x="24" y="30" font-size="15" font-weight="600" fill="#1f1f1f">Four inputs to the orchestrator can be attacker-controlled</text>
+  <rect x="24" y="44" width="14" height="14" rx="3" fill="#fdf1d9" stroke="#e5a317" stroke-width="2"/>
+  <text x="46" y="55" font-size="11.5" fill="#5b5b5b">Untrusted content (attacker-controllable)</text>
+  <rect x="330" y="44" width="14" height="14" rx="3" fill="none" stroke="#8c8c88" stroke-width="1.25"/>
+  <text x="352" y="55" font-size="11.5" fill="#5b5b5b">Your code (trusted)</text>
+
+  <rect x="24" y="168" width="712" height="128" rx="8" fill="#f2f2ef" stroke="#8c8c88" stroke-width="1.25" stroke-dasharray="5 4"/>
+  <text x="40" y="190" font-weight="600" fill="#1f1f1f">Your backend</text>
+
+  <g fill="none" stroke="#8c8c88" stroke-width="1.25">
+    <path d="M148 136V206" marker-end="url(#arrow)"/>
+    <path d="M256 244H270" marker-end="url(#arrow)"/>
+    <path d="M488 244H502" marker-end="url(#arrow)"/>
+    <path d="M380 206V108H502" marker-end="url(#arrow)"/>
+    <path d="M148 280V334" marker-end="url(#arrow)"/>
+    <path d="M380 280V334" marker-end="url(#arrow)"/>
+    <path d="M612 280V334" marker-end="url(#arrow)"/>
+  </g>
+
+  <g text-anchor="middle">
+    <rect x="40" y="80" width="216" height="56" rx="8" fill="#fdf1d9" stroke="#e5a317" stroke-width="2"/>
+    <text x="148" y="104" font-weight="600" fill="#1f1f1f">Client app</text>
+    <text x="148" y="120" font-size="11.5" fill="#5b5b5b">User input</text>
+
+    <rect x="504" y="80" width="216" height="56" rx="8" fill="#fdf1d9" stroke="#e5a317" stroke-width="2"/>
+    <text x="612" y="104" font-weight="600" fill="#1f1f1f">LLM provider API</text>
+    <text x="612" y="120" font-size="11.5" fill="#5b5b5b">Model output</text>
+
+    <rect x="40" y="208" width="216" height="72" rx="8" fill="#ffffff" stroke="#8c8c88" stroke-width="1.25"/>
+    <text x="148" y="232" font-weight="600" fill="#1f1f1f">Gateway + guardrails</text>
+    <text x="148" y="248" font-size="11.5" fill="#5b5b5b">Auth, limits, budgets</text>
+    <text x="148" y="264" font-size="11.5" fill="#5b5b5b">Input and output checks</text>
+
+    <rect x="272" y="208" width="216" height="72" rx="8" fill="#ffffff" stroke="#8c8c88" stroke-width="1.25"/>
+    <text x="380" y="232" font-weight="600" fill="#1f1f1f">Orchestrator</text>
+    <text x="380" y="248" font-size="11.5" fill="#5b5b5b">Builds context, runs loop</text>
+    <text x="380" y="264" font-size="11.5" fill="#5b5b5b">Enforces stop conditions</text>
+
+    <rect x="504" y="208" width="216" height="72" rx="8" fill="#ffffff" stroke="#8c8c88" stroke-width="1.25"/>
+    <text x="612" y="232" font-weight="600" fill="#1f1f1f">Tool executor</text>
+    <text x="612" y="248" font-size="11.5" fill="#5b5b5b">Policy, scoped credentials</text>
+    <text x="612" y="264" font-size="11.5" fill="#5b5b5b">Approvals and audit log</text>
+
+    <rect x="40" y="336" width="216" height="72" rx="8" fill="#ffffff" stroke="#8c8c88" stroke-width="1.25"/>
+    <text x="148" y="360" font-weight="600" fill="#1f1f1f">Logs, traces and evals</text>
+    <text x="148" y="376" font-size="11.5" fill="#5b5b5b">One trace ID per run</text>
+    <text x="148" y="392" font-size="11.5" fill="#5b5b5b">Metrics and eval sampling</text>
+
+    <rect x="272" y="336" width="216" height="72" rx="8" fill="#fdf1d9" stroke="#e5a317" stroke-width="2"/>
+    <text x="380" y="360" font-weight="600" fill="#1f1f1f">Vector store</text>
+    <text x="380" y="376" font-size="11.5" fill="#5b5b5b">Retrieved document chunks</text>
+    <text x="380" y="392" font-size="11.5" fill="#5b5b5b">May carry planted text</text>
+
+    <rect x="504" y="336" width="216" height="72" rx="8" fill="#fdf1d9" stroke="#e5a317" stroke-width="2"/>
+    <text x="612" y="360" font-weight="600" fill="#1f1f1f">APIs and MCP servers</text>
+    <text x="612" y="376" font-size="11.5" fill="#5b5b5b">Tool results and</text>
+    <text x="612" y="392" font-size="11.5" fill="#5b5b5b">tool descriptions</text>
+  </g>
+</svg>
