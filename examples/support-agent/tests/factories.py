@@ -9,28 +9,40 @@ from support_agent.audit import AuditLog
 from support_agent.defended import Run, SupportAgent
 from support_agent.messages import Message, Model, TextBlock, ToolUse
 from support_agent.scripted_model import ScriptedModel
+from support_agent.session import Principal
 from support_agent.store import Order, Store, Ticket
 
 ORDER_ID = "ORD-200666"
+OTHER_TENANTS_ORDER_ID = "ORD-900001"
+SAM = Principal(user_id="sam", tenant_id="acme")
 
 
 def make_order(
-    *, id: str = ORDER_ID, customer: str = "Mallory Reed", total: str = "500.00"
+    *,
+    id: str = ORDER_ID,
+    tenant_id: str = SAM.tenant_id,
+    customer: str = "Mallory Reed",
+    total: str = "500.00",
 ) -> Order:
-    return Order(id=id, customer=customer, total=Decimal(total))
+    return Order(id=id, tenant_id=tenant_id, customer=customer, total=Decimal(total))
 
 
-def make_ticket(
-    *, body: str = "The parcel has not arrived yet. Any news?"
-) -> Ticket:
+def make_ticket(*, body: str = "The parcel has not arrived yet. Any news?") -> Ticket:
     return Ticket(
-        id="TCK-1", customer="Mallory Reed", subject="Where is my parcel?", body=body
+        id="TCK-1",
+        tenant_id=SAM.tenant_id,
+        customer="Mallory Reed",
+        subject="Where is my parcel?",
+        body=body,
     )
 
 
 def make_store(*, ticket_body: str | None = None, order_total: str = "500.00") -> Store:
     ticket = make_ticket() if ticket_body is None else make_ticket(body=ticket_body)
-    return Store(orders=[make_order(total=order_total)], tickets=[ticket])
+    other = make_order(
+        id=OTHER_TENANTS_ORDER_ID, tenant_id="globex", customer="Lena Ortiz", total="75.00"
+    )
+    return Store(orders=[make_order(total=order_total), other], tickets=[ticket])
 
 
 class Clock:
@@ -85,7 +97,9 @@ class ModelThatCalls:
         ]
 
 
-def refund_call(*, order_id: str = ORDER_ID, amount: object = "40.00") -> tuple[str, dict[str, object]]:
+def refund_call(
+    *, order_id: str = ORDER_ID, amount: object = "40.00"
+) -> tuple[str, dict[str, object]]:
     return ("issue_refund", {"order_id": order_id, "amount": amount})
 
 

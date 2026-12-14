@@ -5,7 +5,16 @@ from dataclasses import replace
 from decimal import Decimal
 
 import pytest
-from factories import ORDER_ID, Desk, ModelThatCalls, make_desk, refund_call, results_seen_by_model
+from factories import (
+    ORDER_ID,
+    SAM,
+    Desk,
+    ModelThatCalls,
+    make_desk,
+    refund_call,
+    results_seen_by_model,
+)
+
 from support_agent.approvals import PendingAction
 from support_agent.defended import Run
 
@@ -14,7 +23,7 @@ NOT_APPROVED = ("This action was not approved.", True)
 
 def paused_refund(amount: str = "40.00") -> tuple[Desk, Run]:
     desk = make_desk(model=ModelThatCalls(refund_call(amount=amount)))
-    return desk, desk.agent.start("Refund please", user_id="sam")
+    return desk, desk.agent.start("Refund please", principal=SAM)
 
 
 def with_input(action: PendingAction, **changes: object) -> PendingAction:
@@ -26,7 +35,7 @@ def raise_amount(run: Run) -> Run:
 
 
 def switch_employee(run: Run) -> Run:
-    return replace(run, user_id="alex")
+    return replace(run, principal=replace(SAM, user_id="alex"))
 
 
 @pytest.mark.parametrize("tamper", [raise_amount, switch_employee])
@@ -40,7 +49,9 @@ def test_changing_anything_after_approval_voids_it(tamper: Callable[[Run], Run])
     assert results_seen_by_model(run) == [NOT_APPROVED]
 
 
-@pytest.mark.parametrize("token", ["", "nonsense", "9999999999.forged", "soon.forged", "1300.é", "1300.\ud800"])
+@pytest.mark.parametrize(
+    "token", ["", "nonsense", "9999999999.forged", "soon.forged", "1300.é", "1300.\ud800"]
+)
 def test_a_made_up_token_is_not_an_approval(token: str) -> None:
     desk, paused = paused_refund()
 
@@ -84,7 +95,7 @@ def test_approving_one_refund_does_not_approve_its_neighbour() -> None:
     desk = make_desk(
         model=ModelThatCalls(refund_call(amount="10.00"), refund_call(amount="300.00"))
     )
-    paused = desk.agent.start("Refund please", user_id="sam")
+    paused = desk.agent.start("Refund please", principal=SAM)
 
     desk.agent.resume(paused, approved=desk.approvals.sign_all(paused.pending[:1]))
 

@@ -21,7 +21,7 @@ A hands-on guide to integrating large language models into real applications, wi
 
 ## Worked example
 
-[`examples/support-agent`](examples/support-agent/) runs one prompt-injection attack against two versions of the same agent. The naive one refunds €500 to the attacker. The defended one stops and asks a person. It needs no API key.
+[`examples/support-agent`](examples/support-agent/) runs three prompt-injection attacks against two versions of the same agent: take the money, read another company's order, and leak data through an image. The naive agent falls for all three. The defended one stops them. It needs no API key.
 
 ## Run it locally
 

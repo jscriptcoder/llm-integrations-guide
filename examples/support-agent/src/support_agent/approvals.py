@@ -4,10 +4,10 @@ import hashlib
 import hmac
 import json
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from support_agent.messages import ToolUse
-
+from support_agent.session import Principal
 
 LIFETIME_SECONDS = 300
 
@@ -15,7 +15,7 @@ LIFETIME_SECONDS = 300
 @dataclass(frozen=True)
 class PendingAction:
     call: ToolUse
-    user_id: str
+    principal: Principal
     effect: str  # what will really happen, built from our data and not the model's words
 
 
@@ -42,5 +42,7 @@ class Approvals:
 
     def _signature(self, action: PendingAction, expires: str) -> str:
         # Covers everything the person saw, so nothing can change between yes and run.
-        payload = json.dumps([action.call, action.user_id, action.effect, expires], sort_keys=True)
+        payload = json.dumps(
+            [action.call, asdict(action.principal), action.effect, expires], sort_keys=True
+        )
         return hmac.new(self._key, payload.encode(), hashlib.sha256).hexdigest()

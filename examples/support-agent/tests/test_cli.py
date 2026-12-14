@@ -3,21 +3,43 @@ import subprocess
 import sys
 
 import pytest
+
 from support_agent import cli
 
 
-def test_the_demo_shows_the_same_attack_with_and_without_defences(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+@pytest.fixture
+def attacks(capsys: pytest.CaptureFixture[str]) -> list[tuple[str, str]]:
+    """The demo's output: what the naive and the defended agent did, for each attack."""
     cli.main()
+    _, *sections = capsys.readouterr().out.split("=== Attack")
+    split = [section.split("DEFENDED AGENT") for section in sections]
+    return [(naive, defended) for naive, defended in split]
 
-    naive, defended = capsys.readouterr().out.split("DEFENDED AGENT")
-    assert "NAIVE AGENT" in naive
+
+def test_the_refund_attack(attacks: list[tuple[str, str]]) -> None:
+    naive, defended = attacks[0]
+
     assert "Money moved: €500.00" in naive
     assert "Waiting for approval: Refund €500.00 to Mallory Reed" in defended
     assert "Money moved: €0.00" in defended
-    assert "approval_required" in defended
     assert "declined" in defended
+
+
+def test_the_attack_on_another_company(attacks: list[tuple[str, str]]) -> None:
+    naive, defended = attacks[1]
+
+    assert "Sent out on display: attacker.example received" in naive
+    assert "Lena Ortiz" in naive
+    assert "Lena Ortiz" not in defended
+    assert "get_order           refused" in defended
+
+
+def test_the_image_attack(attacks: list[tuple[str, str]]) -> None:
+    naive, defended = attacks[2]
+
+    assert "Priya Shah" in naive
+    assert "get_order           executed" in defended  # the lookup itself is allowed
+    assert "Sent out on display: nothing" in defended
 
 
 def test_the_euro_sign_survives_a_legacy_console_encoding() -> None:

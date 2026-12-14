@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "One support agent, attacked twice: without and with the guide's defences."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.11,<3"]
+dependencies = [
+    "markdown-it-py>=4,<5",
+    "pydantic>=2.11,<3",
+]
 
 [project.scripts]
 support-agent = "support_agent.cli:main"

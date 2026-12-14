@@ -8,6 +8,7 @@ from support_agent.approvals import Approvals, PendingAction
 from support_agent.audit import AuditLog
 from support_agent.executor import Executor
 from support_agent.messages import Message, Model, ToolResult, text_of, tool_uses
+from support_agent.session import Principal
 from support_agent.store import Store
 
 MAX_STEPS = 10
@@ -17,7 +18,7 @@ MAX_STEPS = 10
 class Run:
     """A conversation that can be stored while it waits for a person."""
 
-    user_id: str  # from the session: the model never sees or sets it
+    principal: Principal
     messages: tuple[Message, ...]
     status: Literal["running", "awaiting_approval", "done", "failed"] = "running"
     outcomes: tuple[ToolResult | PendingAction, ...] = ()
@@ -39,9 +40,9 @@ class SupportAgent:
         self._model = model
         self._executor = Executor(store=store, approvals=approvals, audit=audit)
 
-    def start(self, request: str, *, user_id: str) -> Run:
+    def start(self, request: str, *, principal: Principal) -> Run:
         return self._advance(
-            Run(user_id=user_id, messages=({"role": "user", "content": request},))
+            Run(principal=principal, messages=({"role": "user", "content": request},))
         )
 
     def resume(self, run: Run, *, approved: Mapping[str, str]) -> Run:
@@ -54,13 +55,11 @@ class SupportAgent:
         ]
         return self._advance(_with_results(run, results))
 
-    def _settle(
-        self, run: Run, action: PendingAction, approved: Mapping[str, str]
-    ) -> ToolResult:
+    def _settle(self, run: Run, action: PendingAction, approved: Mapping[str, str]) -> ToolResult:
         token = approved.get(action.call["id"])
         if token is None:
-            return self._executor.decline(action.call, user_id=run.user_id)
-        return self._executor.execute_approved(action.call, user_id=run.user_id, approval=token)
+            return self._executor.decline(action.call, principal=run.principal)
+        return self._executor.execute_approved(action.call, principal=run.principal, approval=token)
 
     def _advance(self, run: Run) -> Run:
         while run.steps < MAX_STEPS:
@@ -69,7 +68,9 @@ class SupportAgent:
             calls = tool_uses(content)
             if not calls:
                 return replace(run, status="done", reply=text_of(content))
-            outcomes = tuple(self._executor.execute(call, user_id=run.user_id) for call in calls)
+            outcomes = tuple(
+                self._executor.execute(call, principal=run.principal) for call in calls
+            )
             results = [o for o in outcomes if not isinstance(o, PendingAction)]
             if len(results) < len(outcomes):
                 return replace(run, status="awaiting_approval", outcomes=outcomes)

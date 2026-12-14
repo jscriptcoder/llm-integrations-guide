@@ -6,13 +6,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from support_agent.messages import ToolUse
+from support_agent.session import Principal
 
 Decision = Literal["executed", "refused", "approval_required", "declined"]
 
 
 @dataclass(frozen=True)
 class AuditRecord:
-    user_id: str
+    principal: Principal
     tool: str
     tool_use_id: str
     arguments_sha256: str  # matches records to each other without copying customer data
@@ -27,11 +28,11 @@ class AuditLog:
     def records(self) -> tuple[AuditRecord, ...]:
         return tuple(self._records)
 
-    def record(self, call: ToolUse, *, user_id: str, decision: Decision) -> None:
+    def record(self, call: ToolUse, *, principal: Principal, decision: Decision) -> None:
         arguments = json.dumps(call["input"], sort_keys=True)
         self._records.append(
             AuditRecord(
-                user_id=user_id,
+                principal=principal,
                 tool=call["name"],
                 tool_use_id=call["id"],
                 arguments_sha256=hashlib.sha256(arguments.encode()).hexdigest(),

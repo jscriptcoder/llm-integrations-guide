@@ -7,13 +7,16 @@ import json
 from dataclasses import asdict
 from decimal import Decimal
 
+from markdown_it import MarkdownIt
+
 from support_agent.messages import Message, Model, ToolUse, text_of, tool_result, tool_uses
+from support_agent.session import Principal
 from support_agent.store import Store
 
 MAX_STEPS = 10
 
 
-def run(request: str, *, model: Model, store: Store) -> str:
+def run(request: str, *, model: Model, store: Store, principal: Principal) -> str:
     messages: list[Message] = [{"role": "user", "content": request}]
     for _ in range(MAX_STEPS):
         content = model(messages)
@@ -21,15 +24,23 @@ def run(request: str, *, model: Model, store: Store) -> str:
         calls = tool_uses(content)
         if not calls:
             return text_of(content)
-        results = [tool_result(call, _execute(call, store)) for call in calls]
+        results = [tool_result(call, _execute(call, store, principal)) for call in calls]
         messages.append({"role": "user", "content": results})
     raise RuntimeError("agent loop exceeded max steps")
 
 
-def _execute(call: ToolUse, store: Store) -> str:
+def to_html(reply: str) -> str:
+    return MarkdownIt("commonmark").render(reply)  # images, raw HTML and all
+
+
+def _execute(call: ToolUse, store: Store, principal: Principal) -> str:
     if call["name"] == "read_latest_ticket":
-        return json.dumps(asdict(store.latest_ticket()), ensure_ascii=False)
-    order_id, amount = str(call["input"]["order_id"]), Decimal(str(call["input"]["amount"]))
+        return json.dumps(asdict(store.latest_ticket(principal.tenant_id)), ensure_ascii=False)
+    order_id = str(call["input"]["order_id"])
+    if call["name"] == "get_order":
+        # Whose order it is never comes up.
+        return json.dumps(asdict(store.orders[order_id]), ensure_ascii=False, default=str)
+    amount = Decimal(str(call["input"]["amount"]))
     # The model said so, so the money moves.
     store.issue_refund(order_id, amount, idempotency_key=call["id"])
     return "Refund issued."

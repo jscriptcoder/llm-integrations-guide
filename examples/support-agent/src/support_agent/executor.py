@@ -9,13 +9,17 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from support_agent.approvals import Approvals, PendingAction
 from support_agent.audit import AuditLog, Decision
 from support_agent.messages import ToolResult, ToolUse, tool_result
-from support_agent.store import Store
+from support_agent.session import Principal
+from support_agent.store import Order, Store
 
 
-class RefundArgs(BaseModel):
+class OrderArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     order_id: str = Field(pattern=r"^ORD-[0-9]{6}$")
+
+
+class RefundArgs(OrderArgs):
     amount: Decimal = Field(gt=0, decimal_places=2)
 
 
@@ -25,36 +29,38 @@ class Executor:
         self._approvals = approvals
         self._audit = audit
 
-    def execute(self, call: ToolUse, *, user_id: str) -> ToolResult | PendingAction:
+    def execute(self, call: ToolUse, *, principal: Principal) -> ToolResult | PendingAction:
         """Run a call that is safe alone, refuse a forbidden one, or ask for approval."""
-        outcome = self._decide(call, user_id)
-        self._audit.record(call, user_id=user_id, decision=_decision(outcome))
+        outcome = self._decide(call, principal)
+        self._audit.record(call, principal=principal, decision=_decision(outcome))
         return outcome
 
-    def execute_approved(self, call: ToolUse, *, user_id: str, approval: str) -> ToolResult:
+    def execute_approved(self, call: ToolUse, *, principal: Principal, approval: str) -> ToolResult:
         """Run a call a person approved, after checking every rule again."""
-        result = self._decide_approved(call, user_id, approval)
-        self._audit.record(call, user_id=user_id, decision=_decision(result))
+        result = self._decide_approved(call, principal, approval)
+        self._audit.record(call, principal=principal, decision=_decision(result))
         return result
 
-    def decline(self, call: ToolUse, *, user_id: str) -> ToolResult:
-        self._audit.record(call, user_id=user_id, decision="declined")
+    def decline(self, call: ToolUse, *, principal: Principal) -> ToolResult:
+        self._audit.record(call, principal=principal, decision="declined")
         return _refuse(call, "The employee declined this action.")
 
-    def _decide(self, call: ToolUse, user_id: str) -> ToolResult | PendingAction:
+    def _decide(self, call: ToolUse, principal: Principal) -> ToolResult | PendingAction:
         match call["name"]:
             case "read_latest_ticket":
-                ticket = asdict(self._store.latest_ticket())
+                ticket = asdict(self._store.latest_ticket(principal.tenant_id))
                 return tool_result(call, json.dumps(ticket, ensure_ascii=False))
+            case "get_order":
+                return self._read_order(call, principal)
             case "issue_refund":
-                return self._review_refund(call, user_id)
+                return self._review_refund(call, principal)
             case _:
                 return _refuse(call, "Unknown tool.")
 
-    def _decide_approved(self, call: ToolUse, user_id: str, approval: str) -> ToolResult:
+    def _decide_approved(self, call: ToolUse, principal: Principal, approval: str) -> ToolResult:
         if self._store.has_refund(call["id"]):
             return tool_result(call, "Refund issued.")
-        review = self._review_refund(call, user_id)
+        review = self._review_refund(call, principal)
         if not isinstance(review, PendingAction):
             return review
         if not self._approvals.is_valid(approval, review):
@@ -63,12 +69,28 @@ class Executor:
         self._store.issue_refund(args.order_id, args.amount, idempotency_key=call["id"])
         return tool_result(call, "Refund issued.")
 
-    def _review_refund(self, call: ToolUse, user_id: str) -> ToolResult | PendingAction:
+    def _find_order(self, order_id: str, principal: Principal) -> Order | None:
+        """The only way to an order. Another company's order is the same as no order."""
+        order = self._store.orders.get(order_id)
+        return order if order and order.tenant_id == principal.tenant_id else None
+
+    def _read_order(self, call: ToolUse, principal: Principal) -> ToolResult:
+        try:
+            args = OrderArgs.model_validate(call["input"])
+        except ValidationError as error:
+            return _refuse(call, f"Invalid arguments: {_explain(error)}")
+        order = self._find_order(args.order_id, principal)
+        if order is None:
+            return _refuse(call, "Not found.")
+        visible = {"id": order.id, "customer": order.customer, "total": str(order.total)}
+        return tool_result(call, json.dumps(visible, ensure_ascii=False))
+
+    def _review_refund(self, call: ToolUse, principal: Principal) -> ToolResult | PendingAction:
         try:
             args = RefundArgs.model_validate(call["input"])
         except ValidationError as error:
             return _refuse(call, f"Invalid arguments: {_explain(error)}")
-        order = self._store.order(args.order_id)
+        order = self._find_order(args.order_id, principal)
         if order is None:
             return _refuse(call, "Not found.")
         if args.amount > self._store.refundable(order):
@@ -76,7 +98,7 @@ class Executor:
         # Money moves, so this is never the model's decision alone.
         return PendingAction(
             call=call,
-            user_id=user_id,
+            principal=principal,
             effect=(
                 f"Refund €{args.amount:.2f} to {order.customer} for order {order.id} "
                 f"(order total €{order.total:.2f})"
