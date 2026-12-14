@@ -48,6 +48,7 @@ docs/assets/          Images (the architecture diagram)
 docs/case-study.md    Its replays are generated from examples/support-agent
 examples/             Runnable code that applies the chapters
 tests/                Runs the security-critical code printed in chapters 5 and 8
+BACKLOG.md            Ideas that are not built yet
 zensical.toml         Site configuration and navigation
 .github/workflows/    Runs the tests and deploys to GitHub Pages on every push to main
 ```
