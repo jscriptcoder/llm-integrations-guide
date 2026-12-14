@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Third-party action, so pinned to a commit: a tag can be moved.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Test the code printed in the chapters
+        run: uv run --no-project --with 'pydantic>=2.11,<3' --with 'pytest>=9,<10' pytest tests
+      - name: Test the support agent example
+        working-directory: examples/support-agent
+        run: uv run --locked pytest
+      - name: Type-check the support agent example
+        working-directory: examples/support-agent
+        run: uv run --locked pyright

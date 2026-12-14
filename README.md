@@ -34,14 +34,21 @@ zensical serve          # live preview at http://localhost:8000
 zensical build --clean  # static site in ./site
 ```
 
+Test the code in the chapters (needs [uv](https://docs.astral.sh/uv/)):
+
+```bash
+uv run --no-project --with "pydantic>=2.11,<3" --with "pytest>=9,<10" pytest tests
+```
+
 ## Project layout
 
 ```
 docs/                 Markdown pages, one per chapter
 docs/assets/          Images (the architecture diagram)
 examples/             Runnable code that applies the chapters
+tests/                Runs the security-critical code printed in chapters 5 and 8
 zensical.toml         Site configuration and navigation
-.github/workflows/    Builds and deploys to GitHub Pages on every push to main
+.github/workflows/    Runs the tests and deploys to GitHub Pages on every push to main
 ```
 
 ## Publishing
