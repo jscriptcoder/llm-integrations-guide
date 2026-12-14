@@ -24,3 +24,5 @@ The guide is written for full-stack engineers working in TypeScript on the front
 | [12. Learning path](12-learning-path.md) | Four weeks of hands-on projects and the sources used |
 
 Read [chapters 1 to 3](01-foundations.md) first. After that, each chapter stands on its own.
+
+To see the defences at work, go to the [case study](case-study.md): three prompt-injection attacks replayed against two versions of the same agent.

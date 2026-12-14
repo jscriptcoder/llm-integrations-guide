@@ -7,6 +7,8 @@ copyright = "Copyright &copy; 2026 Francisco Ramos · MIT License"
 repo_url = "https://github.com/jscriptcoder/llm-integrations-guide"
 repo_name = "jscriptcoder/llm-integrations-guide"
 edit_uri = "edit/main/docs/"
+extra_css = ["stylesheets/replay.css"]
+extra_javascript = ["javascripts/replay.js"]
 nav = [
   { "Home" = "index.md" },
   { "Basics" = [
@@ -28,6 +30,7 @@ nav = [
     { "10. RAG in depth" = "10-rag.md" },
     { "11. MCP in depth" = "11-mcp.md" },
   ] },
+  { "Case study: attacking an agent" = "case-study.md" },
   { "12. Learning path and sources" = "12-learning-path.md" },
 ]
 

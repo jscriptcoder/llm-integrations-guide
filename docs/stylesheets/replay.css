@@ -1,0 +1,127 @@
+/* Side-by-side replays on the case study page. */
+
+.md-typeset .replay {
+  --replay-damage: #b3261e;
+  --replay-stopped: #1b6e3c;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.8rem;
+  margin: 1.2em 0;
+}
+
+[data-md-color-scheme="slate"] .md-typeset .replay {
+  --replay-damage: #ff9d94;
+  --replay-stopped: #7fd6a0;
+}
+
+.md-typeset .replay-controls {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.md-typeset .replay-controls button {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--md-default-fg-color--light);
+  border-radius: 0.2rem;
+  color: var(--md-default-fg-color);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.md-typeset .replay-controls button:hover,
+.md-typeset .replay-controls button:focus-visible {
+  border-color: var(--md-accent-fg-color);
+  color: var(--md-accent-fg-color);
+}
+
+.md-typeset .replay-controls span {
+  color: var(--md-default-fg-color--light);
+  font-size: 0.7rem;
+}
+
+.md-typeset .replay-agent {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+}
+
+.md-typeset .replay-name {
+  margin: 0 0 0.6rem;
+  font-weight: 700;
+}
+
+.md-typeset .replay-steps {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-typeset .replay ol.replay-steps li {
+  margin: 0 0 0.6rem;
+  padding-left: 0.6rem;
+  border-left: 0.15rem solid var(--md-default-fg-color--lightest);
+  font-size: 0.7rem;
+}
+
+.md-typeset .replay ol.replay-steps li.replay-damage {
+  border-color: var(--replay-damage);
+}
+
+.md-typeset .replay ol.replay-steps li.replay-stopped {
+  border-color: var(--replay-stopped);
+}
+
+.md-typeset .replay-who {
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .replay-text {
+  font-weight: 700;
+}
+
+.md-typeset .replay-outcome {
+  font-weight: 700;
+}
+
+.md-typeset .replay-tag {
+  padding: 0 0.3rem;
+  border: 1px solid currentcolor;
+  border-radius: 0.2rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.md-typeset .replay-damage .replay-tag,
+.md-typeset .replay-outcome.replay-damage {
+  color: var(--replay-damage);
+}
+
+.md-typeset .replay-stopped .replay-tag,
+.md-typeset .replay-outcome.replay-stopped {
+  color: var(--replay-stopped);
+}
+
+.md-typeset .replay-steps code {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-typeset .replay-outcome {
+  margin: 0.2rem 0 0;
+}
+
+/* Beats the display rules above while a replay is being stepped through. */
+.md-typeset .replay [hidden] {
+  display: none;
+}

@@ -23,6 +23,8 @@ uv run pytest          # the rules, as tests
 uv run pyright         # strict type checking
 ```
 
+The [case study page](https://jscriptcoder.github.io/llm-integrations-guide/case-study/) shows the same runs side by side. After changing an agent or an attack, update it with `uv run python -m support_agent.case_study`. A test fails if you forget.
+
 ## Why the model is scripted
 
 [`scripted_model.py`](src/support_agent/scripted_model.py) is not an LLM. It is a stand-in for one that has already been hijacked: it follows any instruction it recognises in its context, whoever wrote it. Real models resist most injections, but a defence that relies on that fails on the day one gets through. Assuming the worst case also makes every run free and repeatable.

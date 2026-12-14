@@ -21,7 +21,7 @@ A hands-on guide to integrating large language models into real applications, wi
 
 ## Worked example
 
-[`examples/support-agent`](examples/support-agent/) runs three prompt-injection attacks against two versions of the same agent: take the money, read another company's order, and leak data through an image. The naive agent falls for all three. The defended one stops them. It needs no API key.
+[`examples/support-agent`](examples/support-agent/) runs three prompt-injection attacks against two versions of the same agent: take the money, read another company's order, and leak data through an image. The naive agent falls for all three. The defended one stops them. It needs no API key. The [case study](https://jscriptcoder.github.io/llm-integrations-guide/case-study/) replays every step side by side.
 
 ## Run it locally
 
@@ -45,6 +45,7 @@ uv run --no-project --with "pydantic>=2.11,<3" --with "pytest>=9,<10" pytest tes
 ```
 docs/                 Markdown pages, one per chapter
 docs/assets/          Images (the architecture diagram)
+docs/case-study.md    Its replays are generated from examples/support-agent
 examples/             Runnable code that applies the chapters
 tests/                Runs the security-critical code printed in chapters 5 and 8
 zensical.toml         Site configuration and navigation
