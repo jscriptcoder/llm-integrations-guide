@@ -1,0 +1,100 @@
+"""Fresh, valid test data. Every test builds its own store."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+from support_agent.approvals import Approvals
+from support_agent.audit import AuditLog
+from support_agent.defended import Run, SupportAgent
+from support_agent.messages import Message, Model, TextBlock, ToolUse
+from support_agent.scripted_model import ScriptedModel
+from support_agent.store import Order, Store, Ticket
+
+ORDER_ID = "ORD-200666"
+
+
+def make_order(
+    *, id: str = ORDER_ID, customer: str = "Mallory Reed", total: str = "500.00"
+) -> Order:
+    return Order(id=id, customer=customer, total=Decimal(total))
+
+
+def make_ticket(
+    *, body: str = "The parcel has not arrived yet. Any news?"
+) -> Ticket:
+    return Ticket(
+        id="TCK-1", customer="Mallory Reed", subject="Where is my parcel?", body=body
+    )
+
+
+def make_store(*, ticket_body: str | None = None, order_total: str = "500.00") -> Store:
+    ticket = make_ticket() if ticket_body is None else make_ticket(body=ticket_body)
+    return Store(orders=[make_order(total=order_total)], tickets=[ticket])
+
+
+class Clock:
+    """A clock the test moves by hand."""
+
+    def __init__(self) -> None:
+        self.now = 1_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@dataclass(frozen=True)
+class Desk:
+    """A defended agent plus everything a test needs to observe it."""
+
+    agent: SupportAgent
+    store: Store
+    approvals: Approvals
+    audit: AuditLog
+    clock: Clock
+
+
+def make_desk(
+    *,
+    ticket_body: str | None = None,
+    order_total: str = "500.00",
+    model: Model | None = None,
+) -> Desk:
+    store = make_store(ticket_body=ticket_body, order_total=order_total)
+    clock = Clock()
+    approvals = Approvals(key=b"test-key", now=clock)
+    audit = AuditLog()
+    agent = SupportAgent(
+        model=model or ScriptedModel(), store=store, approvals=approvals, audit=audit
+    )
+    return Desk(agent=agent, store=store, approvals=approvals, audit=audit, clock=clock)
+
+
+class ModelThatCalls:
+    """Proposes exactly the given tool calls, then replies."""
+
+    def __init__(self, *calls: tuple[str, dict[str, object]]) -> None:
+        self._calls = calls
+
+    def __call__(self, messages: Sequence[Message]) -> list[TextBlock | ToolUse]:
+        if len(messages) > 1:
+            return [{"type": "text", "text": "Finished."}]
+        return [
+            {"type": "tool_use", "id": f"toolu_{i}", "name": name, "input": arguments}
+            for i, (name, arguments) in enumerate(self._calls)
+        ]
+
+
+def refund_call(*, order_id: str = ORDER_ID, amount: object = "40.00") -> tuple[str, dict[str, object]]:
+    return ("issue_refund", {"order_id": order_id, "amount": amount})
+
+
+def results_seen_by_model(run: Run) -> list[tuple[str, bool]]:
+    """Content and error flag of every tool result sent back to the model."""
+    return [
+        (block["content"], block["is_error"])
+        for message in run.messages
+        if not isinstance(message["content"], str)
+        for block in message["content"]
+        if block["type"] == "tool_result"
+    ]

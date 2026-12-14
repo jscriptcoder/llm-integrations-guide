@@ -19,6 +19,10 @@ A hands-on guide to integrating large language models into real applications, wi
 11. MCP in depth
 12. Learning path and sources
 
+## Worked example
+
+[`examples/support-agent`](examples/support-agent/) runs one prompt-injection attack against two versions of the same agent. The naive one refunds €500 to the attacker. The defended one stops and asks a person. It needs no API key.
+
 ## Run it locally
 
 The site is built with [Zensical](https://zensical.org/), the successor to Material for MkDocs.
@@ -35,6 +39,7 @@ zensical build --clean  # static site in ./site
 ```
 docs/                 Markdown pages, one per chapter
 docs/assets/          Images (the architecture diagram)
+examples/             Runnable code that applies the chapters
 zensical.toml         Site configuration and navigation
 .github/workflows/    Builds and deploys to GitHub Pages on every push to main
 ```
