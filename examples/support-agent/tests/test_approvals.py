@@ -40,7 +40,7 @@ def test_changing_anything_after_approval_voids_it(tamper: Callable[[Run], Run])
     assert results_seen_by_model(run) == [NOT_APPROVED]
 
 
-@pytest.mark.parametrize("token", ["", "nonsense", "9999999999.forged", "soon.forged", "1300.é"])
+@pytest.mark.parametrize("token", ["", "nonsense", "9999999999.forged", "soon.forged", "1300.é", "1300.\ud800"])
 def test_a_made_up_token_is_not_an_approval(token: str) -> None:
     desk, paused = paused_refund()
 

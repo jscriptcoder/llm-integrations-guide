@@ -50,6 +50,8 @@ class ToolSpec:
     run: Callable[[BaseModel, dict, str], Awaitable[dict]]   # (args, resource, scoped_token)
     result_fields: tuple[str, ...]    # allowlist of fields returned to the model
     reversible: bool = True
+    read_only: bool = False           # changes nothing and sends nothing out
+    returns_untrusted: bool = False   # tickets, emails, web pages, RAG chunks...
     max_per_run: int = 10
 
 @dataclass(frozen=True)
@@ -61,7 +63,7 @@ class Principal:                      # from your session: trusted
 @dataclass
 class TaskGrant:                      # decided by YOUR code per task, before the model runs
     tools: frozenset[str]
-    tainted: bool = False
+    tainted: bool = False             # set by the executor; save it with the run's state
     counts: dict[str, int] | None = None
 
 APPROVAL_KEY = b"load-from-secrets-manager"
@@ -69,17 +71,17 @@ APPROVAL_KEY = b"load-from-secrets-manager"
 def canonical(args: BaseModel) -> str:
     return json.dumps(args.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
 
-def approval_token(tool_use_id: str, tool: str, args: BaseModel, user_id: str, exp: int) -> str:
+def approval_token(tool_use_id: str, tool: str, args: BaseModel, user_id: str, exp: int | str) -> str:
     msg = f"{tool_use_id}|{tool}|{canonical(args)}|{user_id}|{exp}".encode()
     return f"{exp}.{hmac.new(APPROVAL_KEY, msg, hashlib.sha256).hexdigest()}"
 
 def verify_approval(token: str | None, tool_use_id, tool, args, user_id) -> bool:
-    if not token:
+    if not token or not token.isascii():                 # compare_digest rejects non-ASCII text
         return False
-    exp_s, _ = token.split(".", 1)
-    if int(exp_s) < time.time():
+    exp, _, _ = token.partition(".")
+    if not hmac.compare_digest(token, approval_token(tool_use_id, tool, args, user_id, exp)):
         return False
-    return hmac.compare_digest(token, approval_token(tool_use_id, tool, args, user_id, int(exp_s)))
+    return time.time() <= int(exp)                       # safe to parse: we signed it
 
 def policy(p: Principal, spec: ToolSpec, resource: dict, args: BaseModel, grant: TaskGrant) -> Decision:
     if resource.get("tenant_id") != p.tenant_id:
@@ -87,10 +89,10 @@ def policy(p: Principal, spec: ToolSpec, resource: dict, args: BaseModel, grant:
     if spec.action == "orders:refund":
         if resource["owner_id"] != p.user_id and "support_agent" not in p.roles:
             return "deny"
-        if args.amount > resource["total"]:
+        if args.amount > resource["refundable"]:         # total minus earlier refunds
             return "deny"
         return "approve"                                 # money moves, so always a human
-    if not spec.reversible or grant.tainted:
+    if not spec.reversible or (grant.tainted and not spec.read_only):
         return "approve"
     return "allow"
 
@@ -132,12 +134,16 @@ class Executor:
             return out("tool_error", "The action failed due to an internal error.")
         counts[spec.name] = counts.get(spec.name, 0) + 1
         grant.counts = counts
+        if spec.returns_untrusted:
+            grant.tainted = True                                                # later writes need a human
         filtered = {k: raw[k] for k in spec.result_fields if k in raw}          # 8. minimize
         return out("ok", json.dumps(filtered, default=str), error=False)        # 9. audit (inside out())
 ```
 
 - "Not found" and "forbidden" return the same message, so IDs in other tenants can't be enumerated.
 - The resource is loaded server-side; the model's claims about it are never trusted.
+- **Check refunds against what is left, not the order total.** Otherwise two approved €50 refunds on an €80 order both pass. Parallel calls can still load the same balance, so `run` must repeat the check inside the database transaction that issues the refund.
+- **Taint lasts for the whole run.** Once a tool returns untrusted content, later writes need approval, while read-only tools keep working. If you use this executor with the loop in [chapter 7](07-orchestrator-agent-loop.md), keep one taint flag, not one in each.
 - The approval signature covers `tool_use_id`, canonical arguments, user and expiry. Change one character and it fails.
 - The broker's token lasts 60 seconds with one scope, so even buggy tool code can't do more.
 
@@ -153,8 +159,10 @@ class Executor:
 - Cross-tenant IDs on every tool: deny, with the same message as not found.
 - A tool outside the task grant: deny.
 - Change one argument after approval, and replay an expired approval: both deny.
+- Send a malformed approval token: deny, not crash.
 - Exceed `max_per_run`: deny.
-- After an untrusted read, a reversible write requires approval.
+- After an untrusted read, a reversible write requires approval and another read does not.
+- Split a refund into parts that add up to more than the order: the last one is denied.
 - End to end: an injected RAG document asking for a refund or email causes no unapproved action.
 
 ## Checklist

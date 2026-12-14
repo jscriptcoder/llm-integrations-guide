@@ -104,8 +104,8 @@ def execute_refund(raw_args: dict, session_user) -> dict:
     order = db.get_order(args.order_id)
     if not order or order.owner_id != session_user.id:   # 2. authorization from the session
         return {"error": "not found"}                # don't reveal that it exists
-    if args.amount > order.total:
-        return {"error": "amount exceeds order total"}
+    if args.amount > order.refundable:               # order total minus earlier refunds
+        return {"error": "amount exceeds what is left to refund"}
     return queue_for_human_approval(order, args.amount)  # 3. irreversible, so a human decides
 ```
 

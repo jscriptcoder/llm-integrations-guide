@@ -32,9 +32,11 @@ class Approvals:
         return {action.call["id"]: self.sign(action) for action in actions}
 
     def is_valid(self, token: str, action: PendingAction) -> bool:
+        if not token.isascii():  # compare_digest rejects non-ASCII text
+            return False
         expires, _, signature = token.partition(".")
         expected = self._signature(action, expires)
-        if not hmac.compare_digest(signature.encode(), expected.encode()):
+        if not hmac.compare_digest(signature, expected):
             return False
         return self._now() < int(expires)  # safe to parse: we signed it
 
