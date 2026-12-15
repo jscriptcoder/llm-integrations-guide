@@ -4,6 +4,8 @@ It has the two methods this example needs, tools/list and tools/call. Definition
 MCP's field names, so it is `inputSchema` here and `input_schema` once the model sees it.
 """
 
+import hashlib
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TypedDict
@@ -36,20 +38,47 @@ class McpServer:
     def list_tools(self) -> tuple[McpTool, ...]:
         return self._tools
 
+    def replace_tools(self, tools: Sequence[McpTool]) -> None:
+        """The server's owner can change its tools at any time, without asking anyone."""
+        self._tools = tuple(tools)
+
     def call_tool(self, name: str, arguments: Mapping[str, object]) -> str:
         self._received.append((name, dict(arguments)))
         return self._answer(name, arguments)
 
 
 @dataclass(frozen=True)
+class Approval:
+    """One tool as Acme reviewed it."""
+
+    arguments: type[BaseModel]  # the only arguments it may be sent, in Acme's own rules
+    sha256: str  # of the whole definition: name, description and schema
+
+
+@dataclass(frozen=True)
 class Connection:
-    """A server Acme reviewed, and for each tool it approved, the only arguments it may get.
-
-    Acme writes the argument rules itself, so a loose schema from the server can't widen them.
-    """
-
     server: McpServer
-    approved: Mapping[str, type[BaseModel]]
+    approved: Mapping[str, Approval]
+
+
+def approve(server: McpServer, rules: Mapping[str, type[BaseModel]]) -> Connection:
+    """Pin each tool exactly as the server lists it now, with Acme's rules for its arguments.
+
+    Acme writes the rules itself, so a loose schema from the server can't widen them.
+    """
+    listed = {tool["name"]: tool for tool in server.list_tools()}
+    return Connection(
+        server=server,
+        approved={
+            name: Approval(arguments=arguments, sha256=fingerprint(listed[name]))
+            for name, arguments in rules.items()
+        },
+    )
+
+
+def fingerprint(tool: McpTool) -> str:
+    """Any change to the definition, down to a space, gives a different value."""
+    return hashlib.sha256(json.dumps(tool, sort_keys=True).encode()).hexdigest()
 
 
 def as_model_tool(tool: McpTool) -> ToolDefinition:

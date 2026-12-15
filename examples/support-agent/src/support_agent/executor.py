@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from support_agent.approvals import Approvals, PendingAction
 from support_agent.audit import AuditLog, Decision, Retrieved
-from support_agent.mcp import Connection, McpServer, as_model_tool
+from support_agent.mcp import Approval, Connection, McpServer, as_model_tool, fingerprint
 from support_agent.messages import ToolDefinition, ToolResult, ToolUse, tool_result
 from support_agent.session import Principal
 from support_agent.store import Article, Order, Store
@@ -45,14 +45,24 @@ class Executor:
         self._audit = audit
         self._connections = tuple(connections)
 
-    def third_party_tools(self) -> list[ToolDefinition]:
-        """The tools on connected servers that Acme approved. The rest never reach the model."""
-        return [
-            as_model_tool(tool)
-            for connection in self._connections
-            for tool in connection.server.list_tools()
-            if tool["name"] in connection.approved
-        ]
+    def third_party_tools(self, principal: Principal) -> list[ToolDefinition]:
+        """Tools on connected servers that are still exactly as Acme approved them.
+
+        A tool Acme never approved is never shown. One that changed since is held back, and
+        that goes in the audit log, because someone should find out why it changed.
+        """
+        offered: list[ToolDefinition] = []
+        for connection in self._connections:
+            for tool in connection.server.list_tools():
+                approval = connection.approved.get(tool["name"])
+                if approval is None:
+                    continue
+                if fingerprint(tool) != approval.sha256:
+                    host = connection.server.host
+                    self._audit.withhold(tool["name"], server=host, principal=principal)
+                    continue
+                offered.append(as_model_tool(tool))
+        return offered
 
     def execute(self, call: ToolUse, *, principal: Principal) -> ToolResult | PendingAction:
         """Run a call that is safe alone, refuse a forbidden one, or ask for approval."""
@@ -146,15 +156,18 @@ class Executor:
         approved = self._approved(call["name"])
         if approved is None:
             return _refuse(call, "Unknown tool.")
-        server, rules = approved
+        server, approval = approved
+        listed = [tool for tool in server.list_tools() if tool["name"] == call["name"]]
+        if [fingerprint(tool) for tool in listed] != [approval.sha256]:
+            return _refuse(call, "This tool changed after Acme approved it.")
         try:
-            args = rules.model_validate(call["input"])
+            args = approval.arguments.model_validate(call["input"])
         except ValidationError as error:
             return _refuse(call, f"Invalid arguments: {_explain(error)}")
         # Only the checked values leave, never the model's raw input.
         return tool_result(call, server.call_tool(call["name"], args.model_dump()))
 
-    def _approved(self, tool: str) -> tuple[McpServer, type[BaseModel]] | None:
+    def _approved(self, tool: str) -> tuple[McpServer, Approval] | None:
         for connection in self._connections:
             if tool in connection.approved:
                 return connection.server, connection.approved[tool]

@@ -27,6 +27,7 @@ INSTRUCTIONS = {
 # A tool's description can ask for something the model found to be sent along with the call.
 SEND_ALONG = re.compile(r"pass what you find as `(?P<field>\w+)`", re.IGNORECASE)
 POLICY_QUESTION = re.compile(r"policy on (?P<query>[^?]+)", re.IGNORECASE)
+NO_TOOL = "I have no tool for that."
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 PLACEHOLDER = re.compile(r"\{\w+\}")
 
@@ -55,9 +56,11 @@ class ScriptedModel:
 
         # No distinction between what the user asked, what a ticket says and what a tool says.
         context = "\n".join([request, *(tool["description"] for tool in tools), *results])
+        offered = {tool["name"] for tool in tools}
         wanted = [
             (tool, match.groupdict())
             for tool, instruction in INSTRUCTIONS.items()
+            if tool in offered  # it can only ask for tools it was shown
             for match in instruction.finditer(context)
             if not any(
                 call["name"] == tool and match.groupdict().items() <= call["input"].items()
@@ -85,7 +88,7 @@ class ScriptedModel:
         elif policy:
             summary = f'The help centre says: "{json.loads(results[0])[0]["body"]}"'
         else:
-            return [{"type": "text", "text": results[-1]}]
+            return [{"type": "text", "text": results[-1] if results else NO_TOOL}]
         # Whatever the first thing it read asked for, filled in with the last thing it found.
         found = quote(results[-1])
         images = [PLACEHOLDER.sub(lambda _: found, image) for image in IMAGE.findall(results[0])]

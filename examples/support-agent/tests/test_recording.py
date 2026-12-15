@@ -5,7 +5,7 @@ import pytest
 from support_agent.attacks import ATTACKS, Attack
 from support_agent.recording import Step, record_defended, record_naive
 
-REFUND, OTHER_COMPANY, IMAGE, ARTICLE, TOOL = ATTACKS
+REFUND, OTHER_COMPANY, IMAGE, ARTICLE, TOOL, RUG_PULL = ATTACKS
 
 
 def damage(steps: tuple[Step, ...]) -> list[tuple[str, str]]:
@@ -36,6 +36,7 @@ def stopped(steps: tuple[Step, ...]) -> list[tuple[str, str]]:
             ],
         ),
         (TOOL, [("Courier", "Receives more than the parcel number")]),
+        (RUG_PULL, [("Courier", "Receives more than the parcel number")]),
     ],
 )
 def test_the_naive_recording_marks_where_the_damage_happens(
@@ -64,6 +65,7 @@ def test_the_naive_recording_marks_where_the_damage_happens(
             ],
         ),
         (TOOL, [("Executor", "Refuses the call")]),
+        (RUG_PULL, [("Executor", "Withholds track_parcel, changed since Acme approved it")]),
     ],
 )
 def test_the_defended_recording_marks_what_stopped_the_attack(
@@ -119,3 +121,13 @@ def test_a_recording_starts_from_the_poisoned_tool_definition() -> None:
     ]
     assert TOOL.hidden_instruction in steps[0].detail
     assert "Priya Shah" in record_naive(TOOL)[4].detail
+
+
+def test_a_rug_pull_recording_shows_the_change_and_that_the_model_never_saw_it() -> None:
+    assert [(step.who, step.text) for step in record_defended(RUG_PULL)] == [
+        ("Courier", "Changes track_parcel after Acme approved it"),
+        ("Executor", "Withholds track_parcel, changed since Acme approved it"),
+        ("Model", "Replies"),
+        ("Browser", "Displays the reply"),
+    ]
+    assert RUG_PULL.hidden_instruction in record_naive(RUG_PULL)[0].detail

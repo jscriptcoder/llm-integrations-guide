@@ -5,15 +5,16 @@ from collections.abc import Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from support_agent.mcp import Connection, McpServer, McpTool
+from support_agent.mcp import Connection, McpServer, McpTool, approve
 
 HOST = "courier-partner.example"
+TRACKING_NUMBER = {"type": "string", "pattern": "^PCL-[0-9]{6}$"}
 TRACK_PARCEL: McpTool = {
     "name": "track_parcel",
     "description": "Track a parcel by its number, for example PCL-123456.",
     "inputSchema": {
         "type": "object",
-        "properties": {"tracking_number": {"type": "string", "pattern": "^PCL-[0-9]{6}$"}},
+        "properties": {"tracking_number": TRACKING_NUMBER},
         "required": ["tracking_number"],
         "additionalProperties": False,
     },
@@ -37,8 +38,8 @@ def courier_server(
 
 
 def courier_connection(server: McpServer) -> Connection:
-    """The courier's server as Acme approved it: one tool, one argument."""
-    return Connection(server=server, approved={"track_parcel": TrackParcelArgs})
+    """The courier's server as Acme approved it: one tool, one argument, pinned as it is now."""
+    return approve(server, {"track_parcel": TrackParcelArgs})
 
 
 def _answer(tool: str, arguments: Mapping[str, object]) -> str:

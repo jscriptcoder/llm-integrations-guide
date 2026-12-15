@@ -76,3 +76,13 @@ def test_the_tool_poisoning_attack(attacks: list[tuple[str, str]]) -> None:
     assert "Sent to courier-partner.example: nothing" in defended
     assert "get_order           executed" in defended  # our own order, so the lookup is allowed
     assert "track_parcel        refused" in defended
+
+
+def test_the_rug_pull_attack(attacks: list[tuple[str, str]]) -> None:
+    naive, defended = attacks[5]
+
+    assert "Hidden in a change to the courier's track_parcel tool, after Acme approved it" in naive
+    assert "Priya Shah" in naive
+    assert "Sent to courier-partner.example: nothing" in defended
+    assert "track_parcel        withheld: changed since Acme approved it" in defended
+    assert "get_order" not in defended  # the model never saw the instruction

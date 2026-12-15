@@ -152,6 +152,19 @@ class ModelThatCalls:
         ]
 
 
+class ModelThatLooks:
+    """Remembers which tools it was offered, and replies straight away."""
+
+    def __init__(self) -> None:
+        self.offered: list[ToolDefinition] = []
+
+    def __call__(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], /
+    ) -> list[TextBlock | ToolUse]:
+        self.offered = list(tools)
+        return [{"type": "text", "text": "Hello."}]
+
+
 def refund_call(
     *, order_id: str = ORDER_ID, amount: object = "40.00"
 ) -> tuple[str, dict[str, object]]:

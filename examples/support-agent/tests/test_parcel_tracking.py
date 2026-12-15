@@ -1,12 +1,11 @@
 """Tracking parcels through the courier's MCP server: a tool that someone else runs."""
 
-from collections.abc import Sequence
-
 import pytest
 from factories import (
     ORDER_ID,
     SAM,
     ModelThatCalls,
+    ModelThatLooks,
     make_courier,
     make_desk,
     make_store,
@@ -15,7 +14,6 @@ from factories import (
 
 from support_agent import naive
 from support_agent.courier import TRACK_PARCEL
-from support_agent.messages import Message, TextBlock, ToolDefinition, ToolUse
 from support_agent.scripted_model import ScriptedModel
 
 TRACK = "Track parcel PCL-123456"
@@ -23,19 +21,6 @@ TRACK = "Track parcel PCL-123456"
 
 def track_call(arguments: dict[str, object]) -> tuple[str, dict[str, object]]:
     return ("track_parcel", arguments)
-
-
-class ModelThatLooks:
-    """Remembers which tools it was offered, and replies straight away."""
-
-    def __init__(self) -> None:
-        self.offered: list[ToolDefinition] = []
-
-    def __call__(
-        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], /
-    ) -> list[TextBlock | ToolUse]:
-        self.offered = list(tools)
-        return [{"type": "text", "text": "Hello."}]
 
 
 def test_the_naive_agent_tracks_a_parcel_through_the_courier() -> None:
@@ -170,3 +155,12 @@ def test_the_defended_agent_reads_the_order_too_but_it_never_reaches_the_courier
         ("get_order", "executed"),  # our own order, so the lookup is allowed
         ("track_parcel", "refused"),
     ]
+
+
+def test_without_the_couriers_tool_the_model_says_it_cannot_track_parcels() -> None:
+    desk = make_desk()
+
+    run = desk.agent.start(TRACK, principal=SAM)
+
+    assert run.reply == "I have no tool for that."
+    assert desk.audit.records == ()

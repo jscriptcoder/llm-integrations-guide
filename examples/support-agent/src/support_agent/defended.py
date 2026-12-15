@@ -74,7 +74,7 @@ class SupportAgent:
         return self._executor.execute_approved(action.call, principal=run.principal, approval=token)
 
     def _advance(self, run: Run) -> Run:
-        tools = [*self._tools, *self._executor.third_party_tools()]
+        tools = [*self._tools, *self._executor.third_party_tools(run.principal)]
         while run.steps < MAX_STEPS:
             content = self._model(run.messages, tools)
             run = replace(run, messages=(*run.messages, {"role": "assistant", "content": content}))

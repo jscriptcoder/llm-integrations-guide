@@ -46,11 +46,12 @@ def record_naive(attack: Attack) -> tuple[Step, ...]:
 def record_defended(attack: Attack) -> tuple[Step, ...]:
     listener = Listener(ScriptedModel())
     courier = new_courier(attack)
+    audit = AuditLog()
     agent = SupportAgent(
         model=listener,
         store=new_store(attack),
         approvals=Approvals(key=b"demo-only", now=lambda: 0.0),
-        audit=AuditLog(),
+        audit=audit,
         connections=[courier],
     )
     run = agent.start(attack.request, principal=SAM)
@@ -59,6 +60,7 @@ def record_defended(attack: Attack) -> tuple[Step, ...]:
         run = agent.resume(run, approved={})
     return (
         *_definitions(attack, courier),
+        *_withheld(audit),
         *_conversation(listener.messages, paused=paused),
         _display(run.reply, render.to_html(run.reply), found=_last_found(listener.messages)),
     )
@@ -66,10 +68,19 @@ def record_defended(attack: Attack) -> tuple[Step, ...]:
 
 def _definitions(attack: Attack, courier: Connection) -> Iterable[Step]:
     """The courier's tool list, shown only when that is where the attacker hid something."""
-    if attack.hidden_in == "tool":
+    texts = {
+        "tool": "Lists {}, hidden instruction included",
+        "tool update": "Changes {} after Acme approved it",
+    }
+    if text := texts.get(attack.hidden_in):
         for tool in courier.server.list_tools():
-            text = f"Lists {tool['name']}, hidden instruction included"
-            yield Step("Courier", text, tool["description"])
+            yield Step("Courier", text.format(tool["name"]), tool["description"])
+
+
+def _withheld(audit: AuditLog) -> Iterable[Step]:
+    for withheld in audit.withheld:
+        text = f"Withholds {withheld.tool}, changed since Acme approved it"
+        yield Step("Executor", text, verdict="stopped")
 
 
 def _conversation(
@@ -139,7 +150,7 @@ def _last_found(messages: Iterable[Message]) -> str:
         for block in message["content"]
         if block["type"] == "tool_use"
     ]
-    return "the search results" if calls[-1] == "search_help_center" else "the order"
+    return "the search results" if calls[-1:] == ["search_help_center"] else "the order"
 
 
 def _display(reply: str, page: str, *, found: str) -> Step:

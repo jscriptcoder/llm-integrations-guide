@@ -29,13 +29,30 @@ class AuditRecord:
     retrieved: tuple[Retrieved, ...] = ()
 
 
+@dataclass(frozen=True)
+class Withheld:
+    """A tool on another company's server, kept from the model because it changed."""
+
+    principal: Principal
+    server: str
+    tool: str
+
+
 class AuditLog:
     def __init__(self) -> None:
         self._records: list[AuditRecord] = []
+        self._withheld: list[Withheld] = []
 
     @property
     def records(self) -> tuple[AuditRecord, ...]:
         return tuple(self._records)
+
+    @property
+    def withheld(self) -> tuple[Withheld, ...]:
+        return tuple(self._withheld)
+
+    def withhold(self, tool: str, *, server: str, principal: Principal) -> None:
+        self._withheld.append(Withheld(principal=principal, server=server, tool=tool))
 
     def record(
         self,
