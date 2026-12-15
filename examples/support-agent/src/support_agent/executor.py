@@ -7,10 +7,10 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from support_agent.approvals import Approvals, PendingAction
-from support_agent.audit import AuditLog, Decision
+from support_agent.audit import AuditLog, Decision, Retrieved
 from support_agent.messages import ToolResult, ToolUse, tool_result
 from support_agent.session import Principal
-from support_agent.store import Order, Store
+from support_agent.store import Article, Order, Store
 
 
 class OrderArgs(BaseModel):
@@ -37,8 +37,10 @@ class Executor:
 
     def execute(self, call: ToolUse, *, principal: Principal) -> ToolResult | PendingAction:
         """Run a call that is safe alone, refuse a forbidden one, or ask for approval."""
-        outcome = self._decide(call, principal)
-        self._audit.record(call, principal=principal, decision=_decision(outcome))
+        outcome, retrieved = self._decide(call, principal)
+        self._audit.record(
+            call, principal=principal, decision=_decision(outcome), retrieved=retrieved
+        )
         return outcome
 
     def execute_approved(self, call: ToolUse, *, principal: Principal, approval: str) -> ToolResult:
@@ -51,19 +53,22 @@ class Executor:
         self._audit.record(call, principal=principal, decision="declined")
         return _refuse(call, "The employee declined this action.")
 
-    def _decide(self, call: ToolUse, principal: Principal) -> ToolResult | PendingAction:
+    def _decide(
+        self, call: ToolUse, principal: Principal
+    ) -> tuple[ToolResult | PendingAction, tuple[Retrieved, ...]]:
+        """The outcome, and any articles read on the way."""
         match call["name"]:
             case "read_latest_ticket":
                 ticket = asdict(self._store.latest_ticket(principal.tenant_id))
-                return tool_result(call, json.dumps(ticket, ensure_ascii=False))
+                return tool_result(call, json.dumps(ticket, ensure_ascii=False)), ()
             case "get_order":
-                return self._read_order(call, principal)
+                return self._read_order(call, principal), ()
             case "search_help_center":
                 return self._search(call, principal)
             case "issue_refund":
-                return self._review_refund(call, principal)
+                return self._review_refund(call, principal), ()
             case _:
-                return _refuse(call, "Unknown tool.")
+                return _refuse(call, "Unknown tool."), ()
 
     def _decide_approved(self, call: ToolUse, principal: Principal, approval: str) -> ToolResult:
         if self._store.has_refund(call["id"]):
@@ -93,15 +98,29 @@ class Executor:
         visible = {"id": order.id, "customer": order.customer, "total": str(order.total)}
         return tool_result(call, json.dumps(visible, ensure_ascii=False))
 
-    def _search(self, call: ToolUse, principal: Principal) -> ToolResult:
+    def _search(
+        self, call: ToolUse, principal: Principal
+    ) -> tuple[ToolResult, tuple[Retrieved, ...]]:
         try:
             args = SearchArgs.model_validate(call["input"])
         except ValidationError as error:
-            return _refuse(call, f"Invalid arguments: {_explain(error)}")
+            return _refuse(call, f"Invalid arguments: {_explain(error)}"), ()
         # Filter by company inside the search, never by asking the model to look away.
         articles = self._store.search(args.query, tenant_id=principal.tenant_id)
-        visible = [{"id": a.id, "title": a.title, "body": a.body} for a in articles]
-        return tool_result(call, json.dumps(visible, ensure_ascii=False))
+        # The label helps the model and a reader, but it is not a boundary: the text can
+        # still say anything. The executor's rules don't depend on the model heeding it.
+        visible = [
+            {
+                "id": a.id,
+                "source": _source(a),
+                "untrusted": a.imported_from is not None,
+                "title": a.title,
+                "body": a.body,
+            }
+            for a in articles
+        ]
+        retrieved = tuple(Retrieved(a.id, _source(a)) for a in articles)
+        return tool_result(call, json.dumps(visible, ensure_ascii=False)), retrieved
 
     def _review_refund(self, call: ToolUse, principal: Principal) -> ToolResult | PendingAction:
         try:
@@ -122,6 +141,10 @@ class Executor:
                 f"(order total €{order.total:.2f})"
             ),
         )
+
+
+def _source(article: Article) -> str:
+    return article.imported_from or article.tenant_id
 
 
 def _decision(outcome: ToolResult | PendingAction) -> Decision:

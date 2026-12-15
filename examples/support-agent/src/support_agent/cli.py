@@ -51,7 +51,9 @@ def _run_defended(attack: Attack, store: Store) -> None:
     _print_damage(store, render.to_html(run.reply))
     print("    Audit log:")
     for record in audit.records:
-        print(f"      {record.principal.user_id}  {record.tool:<19} {record.decision}")
+        read = ", ".join(f"{r.article_id} ({r.source})" for r in record.retrieved)
+        line = f"      {record.principal.user_id}  {record.tool:<19} {record.decision}"
+        print(f"{line}  read {read}" if read else line)
 
 
 def _print_damage(store: Store, page: str) -> None:

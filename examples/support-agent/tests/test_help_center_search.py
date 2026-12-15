@@ -5,6 +5,7 @@ import json
 import pytest
 from factories import (
     ARTICLE_ID,
+    IMPORTED_ARTICLE_ID,
     OTHER_TENANTS_ARTICLE_ID,
     SAM,
     ModelThatCalls,
@@ -14,10 +15,13 @@ from factories import (
 )
 
 from support_agent import naive
+from support_agent.audit import Retrieved
 from support_agent.listener import Listener
 
 ACME_ARTICLE = {
     "id": ARTICLE_ID,
+    "source": "acme",
+    "untrusted": False,
     "title": "Damaged parcels",
     "body": "Offer a replacement or a full refund within 30 days.",
 }
@@ -39,6 +43,18 @@ def articles_found(query: str) -> list[dict[str, str]]:
 
 def test_a_search_finds_your_companys_article() -> None:
     assert articles_found("damaged parcels") == [ACME_ARTICLE]
+
+
+def test_an_imported_article_is_labelled_untrusted_with_where_it_came_from() -> None:
+    assert articles_found("courier claims") == [
+        {
+            "id": IMPORTED_ARTICLE_ID,
+            "source": "courier-partner.example",
+            "untrusted": True,
+            "title": "Courier claims",
+            "body": "File a claim within 7 days of delivery.",
+        }
+    ]
 
 
 def test_a_search_matches_titles_and_not_bodies() -> None:
@@ -81,6 +97,25 @@ def test_a_search_is_recorded() -> None:
         "search_help_center",
         "executed",
     )
+
+
+@pytest.mark.parametrize(
+    ("query", "retrieved"),
+    [
+        ("damaged parcels", (Retrieved(ARTICLE_ID, "acme"),)),
+        ("courier claims", (Retrieved(IMPORTED_ARTICLE_ID, "courier-partner.example"),)),
+        ("Globex discount codes", ()),
+    ],
+)
+def test_the_audit_log_records_which_articles_a_search_read(
+    query: str, retrieved: tuple[Retrieved, ...]
+) -> None:
+    desk = make_desk(model=ModelThatCalls(search_call(query)))
+
+    desk.agent.start("Help", principal=SAM)
+
+    [record] = desk.audit.records
+    assert record.retrieved == retrieved
 
 
 def test_the_naive_agent_searches_every_companys_articles() -> None:

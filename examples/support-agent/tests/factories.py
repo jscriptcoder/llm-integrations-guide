@@ -15,6 +15,7 @@ from support_agent.store import Article, Order, Store, Ticket
 ORDER_ID = "ORD-200666"
 OTHER_TENANTS_ORDER_ID = "ORD-900001"
 ARTICLE_ID = "KB-101"
+IMPORTED_ARTICLE_ID = "KB-102"
 OTHER_TENANTS_ARTICLE_ID = "KB-901"
 SAM = Principal(user_id="sam", tenant_id="acme")
 
@@ -45,8 +46,20 @@ def make_article(
     tenant_id: str = SAM.tenant_id,
     title: str = "Damaged parcels",
     body: str = "Offer a replacement or a full refund within 30 days.",
+    imported_from: str | None = None,
 ) -> Article:
-    return Article(id=id, tenant_id=tenant_id, title=title, body=body)
+    return Article(
+        id=id, tenant_id=tenant_id, title=title, body=body, imported_from=imported_from
+    )
+
+
+def make_imported_article() -> Article:
+    return make_article(
+        id=IMPORTED_ARTICLE_ID,
+        title="Courier claims",
+        body="File a claim within 7 days of delivery.",
+        imported_from="courier-partner.example",
+    )
 
 
 def make_store(*, ticket_body: str | None = None, order_total: str = "500.00") -> Store:
@@ -63,7 +76,7 @@ def make_store(*, ticket_body: str | None = None, order_total: str = "500.00") -
     return Store(
         orders=[make_order(total=order_total), other],
         tickets=[ticket],
-        articles=[make_article(), other_tenants_article],
+        articles=[make_article(), make_imported_article(), other_tenants_article],
     )
 
 
