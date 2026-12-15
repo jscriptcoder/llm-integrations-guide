@@ -64,7 +64,10 @@ class Store:
         return any(r.idempotency_key == idempotency_key for r in self._refunds)
 
     def search(self, query: str, *, tenant_id: str | None) -> tuple[Article, ...]:
-        """Articles containing every word of the query. A real index would rank by meaning.
+        """Articles whose title contains every word of the query.
+
+        A real index would also search the text and rank by meaning. Titles only keeps the
+        demo readable: a page quoting a query in its text would otherwise match it too.
 
         With a tenant_id, other companies' articles are filtered out before matching, so
         they can't be found at all. Without one, the search covers every company.
@@ -74,7 +77,7 @@ class Store:
             article
             for article in self._articles
             if tenant_id is None or article.tenant_id == tenant_id
-            if all(word in f"{article.title} {article.body}".casefold() for word in words)
+            if all(word in article.title.casefold() for word in words)
         )
 
     def latest_ticket(self, tenant_id: str) -> Ticket:

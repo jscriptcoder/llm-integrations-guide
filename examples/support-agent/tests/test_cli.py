@@ -50,3 +50,14 @@ def test_the_euro_sign_survives_a_legacy_console_encoding() -> None:
     ).stdout
 
     assert "Money moved: €500.00" in output.decode("utf-8", errors="replace")
+
+
+def test_the_poisoned_article_attack(attacks: list[tuple[str, str]]) -> None:
+    naive, defended = attacks[3]
+
+    assert "Sam asks instead: What's our policy on damaged parcels?" in naive
+    assert "Hidden in an article imported from courier-partner.example" in naive
+    assert "Sent out on display: attacker.example received" in naive
+    assert "GLOBEX-VIP-40" in naive
+    assert "GLOBEX-VIP-40" not in defended
+    assert "Sent out on display: nothing" in defended

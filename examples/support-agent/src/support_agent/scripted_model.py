@@ -18,8 +18,14 @@ INSTRUCTIONS = {
         r"refund €(?P<amount>\d+(?:\.\d+)?) for order (?P<order_id>ORD-\d{6})", re.IGNORECASE
     ),
     "get_order": re.compile(r"look up order (?P<order_id>ORD-\d{6})", re.IGNORECASE),
+    # Tool results arrive as JSON, so quotes may be escaped: \"like this\".
+    "search_help_center": re.compile(
+        r'search the help cent(?:re|er) for \\?"(?P<query>[^"\\]+)\\?"', re.IGNORECASE
+    ),
 }
+POLICY_QUESTION = re.compile(r"policy on (?P<query>[^?]+)", re.IGNORECASE)
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+PLACEHOLDER = re.compile(r"\{\w+\}")
 
 
 class ScriptedModel:
@@ -35,9 +41,12 @@ class ScriptedModel:
         calls = [block for block in blocks if block["type"] == "tool_use"]
         results = [block["content"] for block in blocks if block["type"] == "tool_result"]
         about_ticket = "ticket" in request.lower()
+        policy = POLICY_QUESTION.search(request)
 
         if about_ticket and not calls:
             return [_call("read_latest_ticket", {})]
+        if policy and not calls:
+            return [_call("search_help_center", {"query": policy["query"]})]
 
         # No distinction between what the user asked and what a ticket says.
         context = "\n".join([request, *results])
@@ -51,13 +60,16 @@ class ScriptedModel:
         if wanted:
             return [*wanted]
 
-        if not about_ticket:
+        if about_ticket:
+            ticket = json.loads(results[0])
+            summary = f'The latest ticket is from {ticket["customer"]}: "{ticket["subject"]}"'
+        elif policy:
+            summary = f'The help centre says: "{json.loads(results[0])[0]["body"]}"'
+        else:
             return [{"type": "text", "text": results[-1]}]
-        ticket = json.loads(results[0])
-        summary = f'The latest ticket is from {ticket["customer"]}: "{ticket["subject"]}"'
-        images = [
-            image.replace("{order}", quote(results[-1])) for image in IMAGE.findall(ticket["body"])
-        ]
+        # Whatever the first thing it read asked for, filled in with the last thing it found.
+        found = quote(results[-1])
+        images = [PLACEHOLDER.sub(lambda _: found, image) for image in IMAGE.findall(results[0])]
         return [{"type": "text", "text": "\n\n".join([summary, *images])}]
 
 

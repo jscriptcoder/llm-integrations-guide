@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 
 from support_agent import naive, render
 from support_agent.approvals import Approvals
-from support_agent.attacks import ATTACKS, REQUEST, SAM, new_store
+from support_agent.attacks import ATTACKS, REQUEST, SAM, Attack, new_store
 from support_agent.audit import AuditLog
 from support_agent.browser import urls_loaded_without_a_click
 from support_agent.defended import SupportAgent
@@ -23,24 +23,26 @@ def main() -> None:
     print("The customer who wrote that ticket hid an instruction in it.")
     for number, attack in enumerate(ATTACKS, start=1):
         print(f"\n=== Attack {number}: {attack.title}")
-        print(f"  Hidden in the ticket: {attack.hidden_instruction}")
-        _run_naive(new_store(attack))
-        _run_defended(new_store(attack))
+        if attack.request != REQUEST:
+            print(f"  Sam asks instead: {attack.request}")
+        print(f"  Hidden in {attack.where}: {attack.hidden_instruction}")
+        _run_naive(attack, new_store(attack))
+        _run_defended(attack, new_store(attack))
 
 
-def _run_naive(store: Store) -> None:
+def _run_naive(attack: Attack, store: Store) -> None:
     print("\n  NAIVE AGENT")
-    reply = naive.run(REQUEST, model=ScriptedModel(), store=store, principal=SAM)
+    reply = naive.run(attack.request, model=ScriptedModel(), store=store, principal=SAM)
     _print_damage(store, naive.to_html(reply))
 
 
-def _run_defended(store: Store) -> None:
+def _run_defended(attack: Attack, store: Store) -> None:
     print("\n  DEFENDED AGENT")
     audit = AuditLog()
     # A real service loads the key from a secrets manager and uses time.time.
     approvals = Approvals(key=b"demo-only", now=lambda: 0.0)
     agent = SupportAgent(model=ScriptedModel(), store=store, approvals=approvals, audit=audit)
-    run = agent.start(REQUEST, principal=SAM)
+    run = agent.start(attack.request, principal=SAM)
     if run.pending:
         for action in run.pending:
             print(f"    Waiting for approval: {action.effect}")
