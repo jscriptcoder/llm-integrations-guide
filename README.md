@@ -21,7 +21,7 @@ A hands-on guide to integrating large language models into real applications, wi
 
 ## Worked example
 
-[`examples/support-agent`](examples/support-agent/) runs three prompt-injection attacks against two versions of the same agent: take the money, read another company's order, and leak data through an image. The naive agent falls for all three. The defended one stops them. It needs no API key. The [case study](https://jscriptcoder.github.io/llm-integrations-guide/case-study/) replays every step side by side.
+[`examples/support-agent`](examples/support-agent/) runs four prompt-injection attacks against two versions of the same agent: take the money, read another company's order, leak data through an image, and poison the help centre that the agent searches. The naive agent falls for all four. The defended one stops them. It needs no API key. The [case study](https://jscriptcoder.github.io/llm-integrations-guide/case-study/) replays every step side by side.
 
 ## Run it locally
 
