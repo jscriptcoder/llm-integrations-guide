@@ -41,8 +41,8 @@ def test_a_search_finds_your_companys_article() -> None:
     assert articles_found("damaged parcels") == [ACME_ARTICLE]
 
 
-def test_a_search_looks_in_the_body_too() -> None:
-    assert articles_found("replacement refund") == [ACME_ARTICLE]
+def test_a_search_matches_titles_and_not_bodies() -> None:
+    assert articles_found("replacement refund") == []
 
 
 def test_a_search_ignores_case() -> None:

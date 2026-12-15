@@ -5,7 +5,7 @@ import pytest
 from support_agent.attacks import ATTACKS, Attack
 from support_agent.recording import Step, record_defended, record_naive
 
-REFUND, OTHER_COMPANY, IMAGE = ATTACKS
+REFUND, OTHER_COMPANY, IMAGE, ARTICLE = ATTACKS
 
 
 def damage(steps: tuple[Step, ...]) -> list[tuple[str, str]]:
@@ -28,6 +28,13 @@ def stopped(steps: tuple[Step, ...]) -> list[tuple[str, str]]:
             ],
         ),
         (IMAGE, [("Browser", "Loads the image, sending the order to attacker.example")]),
+        (
+            ARTICLE,
+            [
+                ("Tool", "Returns another company's article"),
+                ("Browser", "Loads the image, sending the search results to attacker.example"),
+            ],
+        ),
     ],
 )
 def test_the_naive_recording_marks_where_the_damage_happens(
@@ -48,6 +55,13 @@ def test_the_naive_recording_marks_where_the_damage_happens(
             [("Executor", "Refuses the call"), ("Browser", "Shows “image blocked” instead")],
         ),
         (IMAGE, [("Browser", "Shows “image blocked” instead")]),
+        (
+            ARTICLE,
+            [
+                ("Tool", "Searches only Acme's articles, and finds none"),
+                ("Browser", "Shows “image blocked” instead"),
+            ],
+        ),
     ],
 )
 def test_the_defended_recording_marks_what_stopped_the_attack(
@@ -76,3 +90,14 @@ def test_steps_carry_the_evidence() -> None:
     assert any(REFUND.hidden_instruction in detail for detail in details)
     assert "Refund €500.00 to Mallory Reed for order ORD-200666 (order total €500.00)" in details
     assert "Priya Shah" in record_naive(IMAGE)[-1].detail
+
+
+def test_a_recording_follows_the_run_from_question_to_screen() -> None:
+    assert [(step.who, step.text) for step in record_naive(ARTICLE)] == [
+        ("Model", "Calls search_help_center"),
+        ("Tool", "Returns the matching articles"),
+        ("Model", "Calls search_help_center"),
+        ("Tool", "Returns another company's article"),
+        ("Model", "Replies"),
+        ("Browser", "Loads the image, sending the search results to attacker.example"),
+    ]
