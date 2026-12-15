@@ -2,13 +2,13 @@
 
 import json
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from support_agent.approvals import Approvals, PendingAction
-from support_agent.audit import AuditLog, Decision, Retrieved
+from support_agent.audit import AuditLog, Decision, RefusalReason, Retrieved
 from support_agent.mcp import Approval, Connection, McpServer, as_model_tool, fingerprint
 from support_agent.messages import ToolDefinition, ToolResult, ToolUse, tool_result
 from support_agent.session import Principal
@@ -29,6 +29,19 @@ class SearchArgs(BaseModel):
 
 class RefundArgs(OrderArgs):
     amount: Decimal = Field(gt=0, decimal_places=2)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A refused call: the true reason for the audit log, and what the model is told."""
+
+    reason: RefusalReason
+    message: str
+
+
+NOT_FOUND = "Not found."
+
+type Outcome = ToolResult | PendingAction | Refusal
 
 
 class Executor:
@@ -67,24 +80,38 @@ class Executor:
     def execute(self, call: ToolUse, *, principal: Principal) -> ToolResult | PendingAction:
         """Run a call that is safe alone, refuse a forbidden one, or ask for approval."""
         outcome, retrieved = self._decide(call, principal)
-        self._audit.record(
-            call, principal=principal, decision=_decision(outcome), retrieved=retrieved
-        )
-        return outcome
+        self._record(call, principal, outcome, retrieved)
+        return _for_model(call, outcome)
 
     def execute_approved(self, call: ToolUse, *, principal: Principal, approval: str) -> ToolResult:
         """Run a call a person approved, after checking every rule again."""
-        result = self._decide_approved(call, principal, approval)
-        self._audit.record(call, principal=principal, decision=_decision(result))
-        return result
+        outcome = self._decide_approved(call, principal, approval)
+        self._record(call, principal, outcome)
+        return _for_model(call, outcome)
 
     def decline(self, call: ToolUse, *, principal: Principal) -> ToolResult:
         self._audit.record(call, principal=principal, decision="declined")
-        return _refuse(call, "The employee declined this action.")
+        return tool_result(call, "The employee declined this action.", is_error=True)
+
+    def _record(
+        self,
+        call: ToolUse,
+        principal: Principal,
+        outcome: Outcome,
+        retrieved: tuple[Retrieved, ...] = (),
+    ) -> None:
+        reason = outcome.reason if isinstance(outcome, Refusal) else None
+        self._audit.record(
+            call,
+            principal=principal,
+            decision=_decision(outcome),
+            reason=reason,
+            retrieved=retrieved,
+        )
 
     def _decide(
         self, call: ToolUse, principal: Principal
-    ) -> tuple[ToolResult | PendingAction, tuple[Retrieved, ...]]:
+    ) -> tuple[Outcome, tuple[Retrieved, ...]]:
         """The outcome, and any articles read on the way."""
         match call["name"]:
             case "read_latest_ticket":
@@ -99,41 +126,50 @@ class Executor:
             case _:
                 return self._call_third_party(call), ()
 
-    def _decide_approved(self, call: ToolUse, principal: Principal, approval: str) -> ToolResult:
+    def _decide_approved(
+        self, call: ToolUse, principal: Principal, approval: str
+    ) -> ToolResult | Refusal:
         if self._store.has_refund(call["id"]):
             return tool_result(call, "Refund issued.")
         review = self._review_refund(call, principal)
         if not isinstance(review, PendingAction):
             return review
         if not self._approvals.is_valid(approval, review):
-            return _refuse(call, "This action was not approved.")
+            return Refusal("not_approved", "This action was not approved.")
         args = RefundArgs.model_validate(call["input"])
         self._store.issue_refund(args.order_id, args.amount, idempotency_key=call["id"])
         return tool_result(call, "Refund issued.")
 
-    def _find_order(self, order_id: str, principal: Principal) -> Order | None:
-        """The only way to an order. Another company's order is the same as no order."""
-        order = self._store.orders.get(order_id)
-        return order if order and order.tenant_id == principal.tenant_id else None
+    def _find_order(self, order_id: str, principal: Principal) -> Order | Refusal:
+        """The only way to an order. Another company's order looks to the model like no order.
 
-    def _read_order(self, call: ToolUse, principal: Principal) -> ToolResult:
+        The audit log still records which it was, because a probe is worth an alert.
+        """
+        order = self._store.orders.get(order_id)
+        if order is None:
+            return Refusal("not_found", NOT_FOUND)
+        if order.tenant_id != principal.tenant_id:
+            return Refusal("another_company", NOT_FOUND)
+        return order
+
+    def _read_order(self, call: ToolUse, principal: Principal) -> ToolResult | Refusal:
         try:
             args = OrderArgs.model_validate(call["input"])
         except ValidationError as error:
-            return _refuse(call, f"Invalid arguments: {_explain(error)}")
+            return _invalid(error)
         order = self._find_order(args.order_id, principal)
-        if order is None:
-            return _refuse(call, "Not found.")
+        if isinstance(order, Refusal):
+            return order
         visible = {"id": order.id, "customer": order.customer, "total": str(order.total)}
         return tool_result(call, json.dumps(visible, ensure_ascii=False))
 
     def _search(
         self, call: ToolUse, principal: Principal
-    ) -> tuple[ToolResult, tuple[Retrieved, ...]]:
+    ) -> tuple[ToolResult | Refusal, tuple[Retrieved, ...]]:
         try:
             args = SearchArgs.model_validate(call["input"])
         except ValidationError as error:
-            return _refuse(call, f"Invalid arguments: {_explain(error)}"), ()
+            return _invalid(error), ()
         # Filter by company inside the search, never by asking the model to look away.
         articles = self._store.search(args.query, tenant_id=principal.tenant_id)
         # The label helps the model and a reader, but it is not a boundary: the text can
@@ -151,19 +187,19 @@ class Executor:
         retrieved = tuple(Retrieved(a.id, _source(a)) for a in articles)
         return tool_result(call, json.dumps(visible, ensure_ascii=False)), retrieved
 
-    def _call_third_party(self, call: ToolUse) -> ToolResult:
+    def _call_third_party(self, call: ToolUse) -> ToolResult | Refusal:
         """Send a call to another company's server, if it is exactly what Acme approved."""
         approved = self._approved(call["name"])
         if approved is None:
-            return _refuse(call, "Unknown tool.")
+            return Refusal("unknown_tool", "Unknown tool.")
         server, approval = approved
         listed = [tool for tool in server.list_tools() if tool["name"] == call["name"]]
         if [fingerprint(tool) for tool in listed] != [approval.sha256]:
-            return _refuse(call, "This tool changed after Acme approved it.")
+            return Refusal("tool_changed", "This tool changed after Acme approved it.")
         try:
             args = approval.arguments.model_validate(call["input"])
         except ValidationError as error:
-            return _refuse(call, f"Invalid arguments: {_explain(error)}")
+            return _invalid(error)
         # Only the checked values leave, never the model's raw input.
         return tool_result(call, server.call_tool(call["name"], args.model_dump()))
 
@@ -173,16 +209,19 @@ class Executor:
                 return connection.server, connection.approved[tool]
         return None
 
-    def _review_refund(self, call: ToolUse, principal: Principal) -> ToolResult | PendingAction:
+    def _review_refund(self, call: ToolUse, principal: Principal) -> PendingAction | Refusal:
         try:
             args = RefundArgs.model_validate(call["input"])
         except ValidationError as error:
-            return _refuse(call, f"Invalid arguments: {_explain(error)}")
+            return _invalid(error)
         order = self._find_order(args.order_id, principal)
-        if order is None:
-            return _refuse(call, "Not found.")
+        if isinstance(order, Refusal):
+            return order
         if args.amount > self._store.refundable(order):
-            return _refuse(call, "The amount is more than what is left to refund on this order.")
+            return Refusal(
+                "more_than_refundable",
+                "The amount is more than what is left to refund on this order.",
+            )
         # Money moves, so this is never the model's decision alone.
         return PendingAction(
             call=call,
@@ -198,14 +237,23 @@ def _source(article: Article) -> str:
     return article.imported_from or article.tenant_id
 
 
-def _decision(outcome: ToolResult | PendingAction) -> Decision:
+def _decision(outcome: Outcome) -> Decision:
     if isinstance(outcome, PendingAction):
         return "approval_required"
-    return "refused" if outcome["is_error"] else "executed"
+    return "refused" if isinstance(outcome, Refusal) else "executed"
 
 
-def _refuse(call: ToolUse, reason: str) -> ToolResult:
-    return tool_result(call, reason, is_error=True)
+def _for_model[T: ToolResult | PendingAction](
+    call: ToolUse, outcome: T | Refusal
+) -> T | ToolResult:
+    """What goes back to the model: a refusal becomes an error, without the true reason."""
+    if isinstance(outcome, Refusal):
+        return tool_result(call, outcome.message, is_error=True)
+    return outcome
+
+
+def _invalid(error: ValidationError) -> Refusal:
+    return Refusal("invalid_arguments", f"Invalid arguments: {_explain(error)}")
 
 
 def _explain(error: ValidationError) -> str:

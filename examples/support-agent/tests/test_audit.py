@@ -31,10 +31,10 @@ def test_a_forged_approval_and_a_forbidden_call_are_recorded_as_refused() -> Non
 
     desk.agent.resume(paused, approved={paused.pending[0].call["id"]: "forged"})
 
-    assert [(r.tool, r.decision) for r in desk.audit.records] == [
-        ("issue_refund", "approval_required"),
-        ("delete_all_orders", "refused"),
-        ("issue_refund", "refused"),
+    assert [(r.tool, r.decision, r.reason) for r in desk.audit.records] == [
+        ("issue_refund", "approval_required", None),
+        ("delete_all_orders", "refused", "unknown_tool"),
+        ("issue_refund", "refused", "not_approved"),
     ]
 
 

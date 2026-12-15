@@ -90,7 +90,11 @@ def test_a_call_to_a_changed_tool_is_refused_and_nothing_is_sent() -> None:
     assert results_seen_by_model(run) == [("This tool changed after Acme approved it.", True)]
     assert courier.server.received == ()
     [record] = desk.audit.records
-    assert (record.tool, record.decision) == ("track_parcel", "refused")
+    assert (record.tool, record.decision, record.reason) == (
+        "track_parcel",
+        "refused",
+        "tool_changed",
+    )
 
 
 def test_the_naive_agent_shows_the_model_whatever_the_server_says_now() -> None:

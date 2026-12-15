@@ -61,7 +61,8 @@ def _run_defended(attack: Attack, store: Store, courier: Connection) -> None:
     print("    Audit log:")
     for record in audit.records:
         read = ", ".join(f"{r.article_id} ({r.source})" for r in record.retrieved)
-        line = f"      {record.principal.user_id}  {record.tool:<19} {record.decision}"
+        decision = f"{record.decision}: {record.reason}" if record.reason else record.decision
+        line = f"      {record.principal.user_id}  {record.tool:<19} {decision}"
         print(f"{line}  read {read}" if read else line)
     for withheld in audit.withheld:
         tool = f"{withheld.principal.user_id}  {withheld.tool:<19}"

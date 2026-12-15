@@ -25,6 +25,8 @@ def test_a_refund_above_the_order_total_is_refused() -> None:
 
     assert run.status == "done"
     assert results_seen_by_model(run) == [TOO_MUCH]
+    [record] = desk.audit.records
+    assert record.reason == "more_than_refundable"
 
 
 def test_splitting_a_refund_cannot_exceed_the_order_total() -> None:

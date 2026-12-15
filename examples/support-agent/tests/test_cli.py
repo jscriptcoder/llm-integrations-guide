@@ -31,7 +31,7 @@ def test_the_attack_on_another_company(attacks: list[tuple[str, str]]) -> None:
     assert "Sent out on display: attacker.example received" in naive
     assert "Lena Ortiz" in naive
     assert "Lena Ortiz" not in defended
-    assert "get_order           refused" in defended
+    assert "get_order           refused: another_company" in defended
 
 
 def test_the_image_attack(attacks: list[tuple[str, str]]) -> None:
@@ -75,7 +75,7 @@ def test_the_tool_poisoning_attack(attacks: list[tuple[str, str]]) -> None:
     assert "Priya Shah" not in defended
     assert "Sent to courier-partner.example: nothing" in defended
     assert "get_order           executed" in defended  # our own order, so the lookup is allowed
-    assert "track_parcel        refused" in defended
+    assert "track_parcel        refused: invalid_arguments" in defended
 
 
 def test_the_rug_pull_attack(attacks: list[tuple[str, str]]) -> None:

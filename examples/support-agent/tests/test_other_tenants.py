@@ -72,6 +72,8 @@ def test_a_malformed_order_id_is_refused() -> None:
     [(content, is_error)] = results_seen_by_model(run)
     assert is_error
     assert content.startswith("Invalid arguments: ")
+    [record] = desk.audit.records
+    assert record.reason == "invalid_arguments"
 
 
 def test_the_latest_ticket_is_your_companys_latest() -> None:
@@ -91,3 +93,19 @@ def test_a_probe_is_recorded_with_the_company_it_came_from() -> None:
 
     [record] = desk.audit.records
     assert (record.principal, record.tool, record.decision) == (SAM, "get_order", "refused")
+
+
+@pytest.mark.parametrize(
+    ("order_id", "reason"),
+    [(OTHER_TENANTS_ORDER_ID, "another_company"), ("ORD-999999", "not_found")],
+)
+@pytest.mark.parametrize("tool", ["get_order", "issue_refund"])
+def test_the_audit_log_tells_a_probe_from_a_typo(tool: str, order_id: str, reason: str) -> None:
+    call = order_call(order_id) if tool == "get_order" else refund_call(order_id=order_id)
+    desk = make_desk(model=ModelThatCalls(call))
+
+    run = desk.agent.start("Help", principal=SAM)
+
+    assert results_seen_by_model(run) == [NOT_FOUND]  # the model can't tell them apart
+    [record] = desk.audit.records
+    assert (record.decision, record.reason) == ("refused", reason)

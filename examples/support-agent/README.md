@@ -79,11 +79,11 @@ Read the results with care:
 | Refunds always wait for a person | [`executor.py`](src/support_agent/executor.py) | [8](../../docs/08-tool-executor.md) |
 | The person sees the real effect, built from our data and not the model's words | [`executor.py`](src/support_agent/executor.py) | [8](../../docs/08-tool-executor.md) |
 | An approval covers one exact action, for one employee, for five minutes | [`approvals.py`](src/support_agent/approvals.py) | [8](../../docs/08-tool-executor.md) |
-| Another company's order gets the same answer as one that doesn't exist | [`executor.py`](src/support_agent/executor.py) | [8](../../docs/08-tool-executor.md) |
+| Another company's order gets the same answer as one that doesn't exist, but the audit log records which it was | [`executor.py`](src/support_agent/executor.py) | [8](../../docs/08-tool-executor.md) |
 | Only images from our own host are loaded, HTML is shown as text, and links show where they go | [`render.py`](src/support_agent/render.py) | [5](../../docs/05-output-handling.md) |
 | Arguments are validated, and refunds can't add up to more than the order | [`executor.py`](src/support_agent/executor.py) | [5](../../docs/05-output-handling.md) |
 | A repeated resume can't pay twice, and a runaway loop is stopped | [`store.py`](src/support_agent/store.py), [`defended.py`](src/support_agent/defended.py) | [7](../../docs/07-orchestrator-agent-loop.md) |
-| Every proposal and decision is recorded | [`audit.py`](src/support_agent/audit.py) | [9](../../docs/09-logging-tracing-evals.md) |
+| Every proposal and decision is recorded, with the true reason for each refusal | [`audit.py`](src/support_agent/audit.py) | [9](../../docs/09-logging-tracing-evals.md) |
 | A search only covers our own articles, filtered before matching | [`store.py`](src/support_agent/store.py), [`executor.py`](src/support_agent/executor.py) | [10](../../docs/10-rag.md#rag-security) |
 | Retrieved articles are labelled with their source, and the audit log records which ones each search returned | [`executor.py`](src/support_agent/executor.py), [`audit.py`](src/support_agent/audit.py) | [10](../../docs/10-rag.md#rag-security) |
 | A call to another company's MCP server must pass Acme's own rules for that tool, and only the checked values are sent | [`executor.py`](src/support_agent/executor.py), [`courier.py`](src/support_agent/courier.py) | [11](../../docs/11-mcp.md#security-when-you-consume-servers) |
@@ -94,7 +94,7 @@ Read the results with care:
 - **Summaries can still lie.** An injected ticket can change what the agent says. These rules limit what it can do.
 - **People approve things by habit.** An approval is only as good as the attention it gets, so ask rarely and show the real effect.
 - **Links can still leak if someone clicks them.** The destination is shown next to each link, but not blocked.
-- **The audit log doesn't separate a typo from a probe.** Both are `refused`. A real service should record the true reason and alert on it, while still telling the model "Not found".
+- **Nothing alerts on a probe.** The audit log records a call for another company's order as `refused: another_company`, but nothing watches for it. A real service should alert on it.
 - **A content security policy** should back up the renderer in a real page, in case it has a bug.
 - **The untrusted label is advice, not a rule.** Nothing else changes once a run has read an imported page. Imported pages aren't scanned either: the chapter recommends scanning at ingestion.
 - **Search matches titles only.** A real help centre searches the text and ranks by meaning. Matching titles keeps the demo readable, because a page that quotes a query in its text would otherwise match it too.

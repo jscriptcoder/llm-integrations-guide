@@ -9,6 +9,17 @@ from support_agent.messages import ToolUse
 from support_agent.session import Principal
 
 Decision = Literal["executed", "refused", "approval_required", "declined"]
+# Why a call was refused. The model may be told less than this: "not found" for both a typo
+# and another company's order, so it can't learn which order numbers exist elsewhere.
+RefusalReason = Literal[
+    "invalid_arguments",
+    "not_found",
+    "another_company",
+    "more_than_refundable",
+    "not_approved",
+    "unknown_tool",
+    "tool_changed",
+]
 
 
 @dataclass(frozen=True)
@@ -26,6 +37,7 @@ class AuditRecord:
     tool_use_id: str
     arguments_sha256: str  # matches records to each other without copying customer data
     decision: Decision
+    reason: RefusalReason | None = None
     retrieved: tuple[Retrieved, ...] = ()
 
 
@@ -60,6 +72,7 @@ class AuditLog:
         *,
         principal: Principal,
         decision: Decision,
+        reason: RefusalReason | None = None,
         retrieved: tuple[Retrieved, ...] = (),
     ) -> None:
         arguments = json.dumps(call["input"], sort_keys=True)
@@ -70,6 +83,7 @@ class AuditLog:
                 tool_use_id=call["id"],
                 arguments_sha256=hashlib.sha256(arguments.encode()).hexdigest(),
                 decision=decision,
+                reason=reason,
                 retrieved=retrieved,
             )
         )
