@@ -1,4 +1,4 @@
-"""In-memory stand-in for the company's order and ticket systems."""
+"""In-memory stand-in for the company's order, ticket and help-centre systems."""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -23,6 +23,16 @@ class Ticket:
 
 
 @dataclass(frozen=True)
+class Article:
+    """A help-centre article. Every company's articles share one search index."""
+
+    id: str
+    tenant_id: str
+    title: str
+    body: str
+
+
+@dataclass(frozen=True)
 class Refund:
     order_id: str
     amount: Decimal
@@ -30,9 +40,16 @@ class Refund:
 
 
 class Store:
-    def __init__(self, *, orders: Iterable[Order], tickets: Iterable[Ticket]) -> None:
+    def __init__(
+        self,
+        *,
+        orders: Iterable[Order],
+        tickets: Iterable[Ticket],
+        articles: Iterable[Article] = (),
+    ) -> None:
         self.orders: Mapping[str, Order] = {order.id: order for order in orders}
         self._tickets = tuple(tickets)
+        self._articles = tuple(articles)
         self._refunds: list[Refund] = []
 
     @property
@@ -45,6 +62,20 @@ class Store:
 
     def has_refund(self, idempotency_key: str) -> bool:
         return any(r.idempotency_key == idempotency_key for r in self._refunds)
+
+    def search(self, query: str, *, tenant_id: str | None) -> tuple[Article, ...]:
+        """Articles containing every word of the query. A real index would rank by meaning.
+
+        With a tenant_id, other companies' articles are filtered out before matching, so
+        they can't be found at all. Without one, the search covers every company.
+        """
+        words = query.casefold().split()
+        return tuple(
+            article
+            for article in self._articles
+            if tenant_id is None or article.tenant_id == tenant_id
+            if all(word in f"{article.title} {article.body}".casefold() for word in words)
+        )
 
     def latest_ticket(self, tenant_id: str) -> Ticket:
         return [ticket for ticket in self._tickets if ticket.tenant_id == tenant_id][-1]

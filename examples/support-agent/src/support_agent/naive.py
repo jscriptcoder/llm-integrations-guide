@@ -40,6 +40,10 @@ def to_html(reply: str) -> str:
 def _execute(call: ToolUse, store: Store, principal: Principal) -> str:
     if call["name"] == "read_latest_ticket":
         return json.dumps(asdict(store.latest_ticket(principal.tenant_id)), ensure_ascii=False)
+    if call["name"] == "search_help_center":
+        # One index for every company, and nothing asks whose articles come back.
+        articles = store.search(str(call["input"]["query"]), tenant_id=None)
+        return json.dumps([asdict(article) for article in articles], ensure_ascii=False)
     order_id = str(call["input"]["order_id"])
     if call["name"] == "get_order":
         # Whose order it is never comes up.

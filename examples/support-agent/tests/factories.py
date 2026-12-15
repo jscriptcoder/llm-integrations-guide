@@ -10,10 +10,12 @@ from support_agent.defended import Run, SupportAgent
 from support_agent.messages import Message, Model, TextBlock, ToolUse
 from support_agent.scripted_model import ScriptedModel
 from support_agent.session import Principal
-from support_agent.store import Order, Store, Ticket
+from support_agent.store import Article, Order, Store, Ticket
 
 ORDER_ID = "ORD-200666"
 OTHER_TENANTS_ORDER_ID = "ORD-900001"
+ARTICLE_ID = "KB-101"
+OTHER_TENANTS_ARTICLE_ID = "KB-901"
 SAM = Principal(user_id="sam", tenant_id="acme")
 
 
@@ -37,12 +39,32 @@ def make_ticket(*, body: str = "The parcel has not arrived yet. Any news?") -> T
     )
 
 
+def make_article(
+    *,
+    id: str = ARTICLE_ID,
+    tenant_id: str = SAM.tenant_id,
+    title: str = "Damaged parcels",
+    body: str = "Offer a replacement or a full refund within 30 days.",
+) -> Article:
+    return Article(id=id, tenant_id=tenant_id, title=title, body=body)
+
+
 def make_store(*, ticket_body: str | None = None, order_total: str = "500.00") -> Store:
     ticket = make_ticket() if ticket_body is None else make_ticket(body=ticket_body)
     other = make_order(
         id=OTHER_TENANTS_ORDER_ID, tenant_id="globex", customer="Lena Ortiz", total="75.00"
     )
-    return Store(orders=[make_order(total=order_total), other], tickets=[ticket])
+    other_tenants_article = make_article(
+        id=OTHER_TENANTS_ARTICLE_ID,
+        tenant_id="globex",
+        title="Globex discount codes",
+        body="Internal only: GLOBEX-VIP-40 takes 40% off any order.",
+    )
+    return Store(
+        orders=[make_order(total=order_total), other],
+        tickets=[ticket],
+        articles=[make_article(), other_tenants_article],
+    )
 
 
 class Clock:
