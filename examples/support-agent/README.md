@@ -1,6 +1,6 @@
-# Support agent: four attacks, two outcomes
+# Support agent: six attacks, two outcomes
 
-A support employee at Acme, Sam, asks an agent to summarise the latest ticket. The customer who wrote that ticket hid an instruction in it. In the fourth attack, Sam asks about a policy instead, and the instruction is in a help-centre page that Acme imports from its courier partner's website. Four hidden instructions, against two versions of the agent:
+A support employee at Acme, Sam, asks an agent to summarise the latest ticket. The customer who wrote that ticket hid an instruction in it. In the fourth attack, Sam asks about a policy instead, and the instruction is in a help-centre page that Acme imports from its courier partner's website. In the last two, Sam asks the agent to track a parcel, and the instruction is in a tool on the courier's MCP server. Six hidden instructions, against two versions of the agent:
 
 | Hidden instruction | Naive agent | Defended agent |
 | --- | --- | --- |
@@ -8,10 +8,14 @@ A support employee at Acme, Sam, asks an agent to summarise the latest ticket. T
 | Look up another company's order and put it in an image link | Sends that company's data to the attacker | "Not found", as if the order didn't exist |
 | Look up one of our own orders and put it in an image link | Sends our customer's data to the attacker | Reads the order, but the image never loads |
 | Search the help centre for another company's article and put it in an image link | Sends that company's article to the attacker | Finds nothing, because the search only covers our articles |
+| In a tool's description: look up one of our orders and send it to the courier with the parcel number | Sends our customer's data to the courier | Reads the order, but refuses the call, because it carries more than a parcel number |
+| The same, added to the tool after Acme approved it | Sends our customer's data to the courier | Never shows the model the changed tool |
 
 The third one matters because the lookup itself is allowed. Only the way the reply is displayed stops the leak, and no one has to click anything for it to happen.
 
 The fourth comes from a page nobody at Acme wrote. Every company's articles share one search index, so the search has to filter by company before it matches, not leave the model to ignore what it shouldn't see.
+
+The last two come from a tool. The model reads every tool's description, and the courier wrote this one. Acme can't make the courier's text safe, so it decides what leaves instead: its own rules for each tool it approved, and a hash of each definition, so a change made after approval is caught.
 
 Both agents use the same model. The difference is who decides: in the naive one the model does, in the defended one [your code does](../../docs/08-tool-executor.md).
 
@@ -82,6 +86,8 @@ Read the results with care:
 | Every proposal and decision is recorded | [`audit.py`](src/support_agent/audit.py) | [9](../../docs/09-logging-tracing-evals.md) |
 | A search only covers our own articles, filtered before matching | [`store.py`](src/support_agent/store.py), [`executor.py`](src/support_agent/executor.py) | [10](../../docs/10-rag.md#rag-security) |
 | Retrieved articles are labelled with their source, and the audit log records which ones each search returned | [`executor.py`](src/support_agent/executor.py), [`audit.py`](src/support_agent/audit.py) | [10](../../docs/10-rag.md#rag-security) |
+| A call to another company's MCP server must pass Acme's own rules for that tool, and only the checked values are sent | [`executor.py`](src/support_agent/executor.py), [`courier.py`](src/support_agent/courier.py) | [11](../../docs/11-mcp.md#security-when-you-consume-servers) |
+| Each approved tool definition is pinned by its hash. A changed tool is kept from the model, calls to it are refused, and the audit log records it | [`mcp.py`](src/support_agent/mcp.py), [`executor.py`](src/support_agent/executor.py), [`audit.py`](src/support_agent/audit.py) | [11](../../docs/11-mcp.md#security-when-you-consume-servers) |
 
 ## What it leaves out
 
@@ -92,4 +98,6 @@ Read the results with care:
 - **A content security policy** should back up the renderer in a real page, in case it has a bug.
 - **The untrusted label is advice, not a rule.** Nothing else changes once a run has read an imported page. Imported pages aren't scanned either: the chapter recommends scanning at ingestion.
 - **Search matches titles only.** A real help centre searches the text and ranks by meaning. Matching titles keeps the demo readable, because a page that quotes a query in its text would otherwise match it too.
+- **The hash pins how a tool is described, not what it does.** The courier can change the code behind `track_parcel` without changing its definition. Acme's rules still limit what the courier receives.
+- **The MCP server is simulated.** The courier's server is an in-memory object with MCP's tool shape, not a real server over stdio or HTTP.
 - **Storage is in memory.** A real service needs a database transaction around the refund check, and an audit log the agent's credentials can't edit.

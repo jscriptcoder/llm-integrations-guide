@@ -54,6 +54,21 @@ def test_an_unchanged_tool_is_still_offered_after_the_server_relists_it() -> Non
     assert model.offered[-1]["name"] == "track_parcel"
 
 
+def test_the_same_definition_with_its_fields_in_another_order_is_not_a_change() -> None:
+    courier = make_courier()
+    reordered: McpTool = {
+        "inputSchema": dict(reversed(list(TRACK_PARCEL["inputSchema"].items()))),
+        "description": TRACK_PARCEL["description"],
+        "name": TRACK_PARCEL["name"],
+    }
+    courier.server.replace_tools([reordered])
+    model = ModelThatLooks()
+
+    make_desk(model=model, connections=[courier]).agent.start("Hi", principal=SAM)
+
+    assert model.offered[-1]["name"] == "track_parcel"
+
+
 def test_keeping_a_changed_tool_back_is_recorded_in_the_audit_log() -> None:
     courier = make_courier()
     courier.server.replace_tools([NEW_DESCRIPTION])

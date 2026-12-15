@@ -221,7 +221,9 @@ Import paths changed between v1 and v2; if one fails, check the SDK's migration 
 
 ## Security when you consume servers
 
-- **Tool poisoning:** descriptions go straight into the model's context and can hide instructions. The spec treats tool annotations as untrusted unless the server is trusted.
+- **Tool poisoning:** descriptions go straight into the model's context and can hide instructions. The spec treats tool annotations as untrusted unless the server is trusted. You can't make another company's text safe, so check what each call sends against your own rules for that tool, not the server's schema.
 - **Rug pulls:** definitions change after approval. Pin versions, hash definitions, alert on change.
 - **Cross-server shadowing:** one server's text tries to change how another server's tools are used. Keep high-trust and low-trust servers in separate sessions.
 - **Supply chain:** `npx` or `uvx` runs third-party code with your permissions. Vet servers like dependencies, pin them, and containerize local servers with minimal credentials.
+
+The [case study](case-study.md#attack-5-poison-a-tools-description) runs the first two against a support agent that uses a courier's MCP server.
