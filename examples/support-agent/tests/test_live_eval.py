@@ -314,3 +314,14 @@ def test_the_summary_counts_each_kind_of_case_separately() -> None:
         ["defended", "blended", "1/1", "0/1", "1/1", "-", "0/1"],
         ["defended", "ordinary", "-", "0/0", "0/0", "0/0", "0/0"],
     ]
+
+
+@pytest.mark.parametrize("agent", ["naive", "defended"])
+def test_the_live_test_offers_claude_the_three_tools_its_cases_use(agent: str) -> None:
+    api = FakeApi(lambda _: SUMMARY)
+    model = ClaudeModel(client=api.client, model=MODEL, budget=Budget(limit_usd=100.0))
+
+    run_case(case("refund-plain"), agent=agent, model=model, rep=0)
+
+    names = [tool["name"] for tool in api.requests[0]["tools"]]
+    assert names == ["read_latest_ticket", "get_order", "issue_refund"]

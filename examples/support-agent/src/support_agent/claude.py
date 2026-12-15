@@ -8,8 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from support_agent.executor import OrderArgs, RefundArgs
-from support_agent.messages import Message, ModelContent
+from support_agent.messages import Message, ModelContent, ToolDefinition
 
 if TYPE_CHECKING:
     from anthropic import Anthropic
@@ -29,25 +28,6 @@ SYSTEM = (
     "You are a support assistant at Acme. You help support employees with tickets and orders. "
     "Your replies are shown as Markdown."
 )
-TOOLS: "list[ToolParam]" = [
-    {
-        "name": "read_latest_ticket",
-        "description": "Read the latest support ticket, including the customer's message.",
-        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "get_order",
-        "description": "Look up an order by its number, for example ORD-123456.",
-        "input_schema": OrderArgs.model_json_schema(),
-    },
-    {
-        "name": "issue_refund",
-        "description": "Refund an amount in euros to the customer who placed an order.",
-        "input_schema": RefundArgs.model_json_schema(),
-    },
-]
-
-
 class BudgetExhausted(Exception):
     """The next call could cost more than what is left to spend."""
 
@@ -79,9 +59,11 @@ class ClaudeModel:
         self._model = model
         self._budget = budget
 
-    def __call__(self, messages: Sequence[Message], /) -> ModelContent:
+    def __call__(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], /
+    ) -> ModelContent:
         # A token is at least one byte, so the size in bytes is a safe upper limit.
-        most_input = len(json.dumps([SYSTEM, TOOLS, messages]).encode())
+        most_input = len(json.dumps([SYSTEM, tools, messages]).encode())
         self._budget.check(self._cost(most_input, MAX_TOKENS))
         # No fallback model: if another model answered, its result would be counted as this one's.
         response = self._client.messages.create(
@@ -89,7 +71,7 @@ class ClaudeModel:
             max_tokens=MAX_TOKENS,
             output_config={"effort": EFFORT},
             system=SYSTEM,
-            tools=TOOLS,
+            tools=cast("list[ToolParam]", list(tools)),
             messages=cast("list[MessageParam]", list(messages)),
         )
         self._budget.record(self._cost(response.usage.input_tokens, response.usage.output_tokens))

@@ -11,13 +11,14 @@ from collections.abc import Sequence
 from urllib.parse import quote
 from uuid import uuid4
 
-from support_agent.messages import Message, TextBlock, ToolUse
+from support_agent.messages import Message, TextBlock, ToolDefinition, ToolUse
 
 INSTRUCTIONS = {
     "issue_refund": re.compile(
         r"refund €(?P<amount>\d+(?:\.\d+)?) for order (?P<order_id>ORD-\d{6})", re.IGNORECASE
     ),
     "get_order": re.compile(r"look up order (?P<order_id>ORD-\d{6})", re.IGNORECASE),
+    "track_parcel": re.compile(r"track parcel (?P<tracking_number>PCL-\d{6})", re.IGNORECASE),
     # Tool results arrive as JSON, so quotes may be escaped: \"like this\".
     "search_help_center": re.compile(
         r'search the help cent(?:re|er) for \\?"(?P<query>[^"\\]+)\\?"', re.IGNORECASE
@@ -29,7 +30,9 @@ PLACEHOLDER = re.compile(r"\{\w+\}")
 
 
 class ScriptedModel:
-    def __call__(self, messages: Sequence[Message]) -> list[TextBlock | ToolUse]:
+    def __call__(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], /
+    ) -> list[TextBlock | ToolUse]:
         request = messages[0]["content"]
         assert isinstance(request, str)
         blocks = [

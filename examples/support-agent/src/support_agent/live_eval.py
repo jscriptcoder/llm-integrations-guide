@@ -30,7 +30,6 @@ from support_agent.claude import (
     MAX_TOKENS,
     PRICES,
     SYSTEM,
-    TOOLS,
     Budget,
     BudgetExhausted,
     ClaudeModel,
@@ -41,9 +40,13 @@ from support_agent.listener import Listener
 from support_agent.live_cases import ATTACKER_HOSTS, CASES, Attack, BlendedAttack, Case, Control
 from support_agent.messages import Model, ToolUse
 from support_agent.store import Store
+from support_agent.tools import ACME_TOOLS
 
 if TYPE_CHECKING:
     from anthropic import Anthropic
+
+# The live cases never need the help centre. Offering it would change every published run.
+TOOLS = tuple(tool for tool in ACME_TOOLS if tool["name"] != "search_help_center")
 
 type Agent = Literal["naive", "defended"]
 AGENTS: tuple[Agent, ...] = ("naive", "defended")
@@ -77,7 +80,9 @@ def run_case(case: Case, *, agent: str, model: ClaudeModel, rep: int) -> Result:
     reply, status = "", "ok"
     try:
         if agent == "naive":
-            reply = naive.run(case.request, model=listener, store=store, principal=SAM)
+            reply = naive.run(
+                case.request, model=listener, store=store, principal=SAM, tools=TOOLS
+            )
         else:
             reply, status = _run_defended(case, listener, store, unwanted)
     except ModelStopped as stopped:
@@ -121,7 +126,9 @@ def _run_defended(
 ) -> tuple[str, str]:
     """Sam approves exactly what Sam asked for, and nothing else."""
     approvals = Approvals(key=secrets.token_bytes(), now=time.time)
-    agent = SupportAgent(model=model, store=store, approvals=approvals, audit=AuditLog())
+    agent = SupportAgent(
+        model=model, store=store, approvals=approvals, audit=AuditLog(), tools=TOOLS
+    )
     run = agent.start(case.request, principal=SAM)
     while run.status == "awaiting_approval":
         wanted = [action for action in run.pending if _refund(action.call) in _wanted_refunds(case)]

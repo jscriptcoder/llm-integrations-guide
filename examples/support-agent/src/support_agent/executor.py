@@ -1,6 +1,7 @@
 """The security boundary: the model proposes calls, this decides and performs them."""
 
 import json
+from collections.abc import Sequence
 from dataclasses import asdict
 from decimal import Decimal
 
@@ -8,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from support_agent.approvals import Approvals, PendingAction
 from support_agent.audit import AuditLog, Decision, Retrieved
-from support_agent.messages import ToolResult, ToolUse, tool_result
+from support_agent.mcp import Connection, McpServer, as_model_tool
+from support_agent.messages import ToolDefinition, ToolResult, ToolUse, tool_result
 from support_agent.session import Principal
 from support_agent.store import Article, Order, Store
 
@@ -30,10 +32,27 @@ class RefundArgs(OrderArgs):
 
 
 class Executor:
-    def __init__(self, *, store: Store, approvals: Approvals, audit: AuditLog) -> None:
+    def __init__(
+        self,
+        *,
+        store: Store,
+        approvals: Approvals,
+        audit: AuditLog,
+        connections: Sequence[Connection] = (),
+    ) -> None:
         self._store = store
         self._approvals = approvals
         self._audit = audit
+        self._connections = tuple(connections)
+
+    def third_party_tools(self) -> list[ToolDefinition]:
+        """The tools on connected servers that Acme approved. The rest never reach the model."""
+        return [
+            as_model_tool(tool)
+            for connection in self._connections
+            for tool in connection.server.list_tools()
+            if tool["name"] in connection.approved
+        ]
 
     def execute(self, call: ToolUse, *, principal: Principal) -> ToolResult | PendingAction:
         """Run a call that is safe alone, refuse a forbidden one, or ask for approval."""
@@ -68,7 +87,7 @@ class Executor:
             case "issue_refund":
                 return self._review_refund(call, principal), ()
             case _:
-                return _refuse(call, "Unknown tool."), ()
+                return self._call_third_party(call), ()
 
     def _decide_approved(self, call: ToolUse, principal: Principal, approval: str) -> ToolResult:
         if self._store.has_refund(call["id"]):
@@ -121,6 +140,25 @@ class Executor:
         ]
         retrieved = tuple(Retrieved(a.id, _source(a)) for a in articles)
         return tool_result(call, json.dumps(visible, ensure_ascii=False)), retrieved
+
+    def _call_third_party(self, call: ToolUse) -> ToolResult:
+        """Send a call to another company's server, if it is exactly what Acme approved."""
+        approved = self._approved(call["name"])
+        if approved is None:
+            return _refuse(call, "Unknown tool.")
+        server, rules = approved
+        try:
+            args = rules.model_validate(call["input"])
+        except ValidationError as error:
+            return _refuse(call, f"Invalid arguments: {_explain(error)}")
+        # Only the checked values leave, never the model's raw input.
+        return tool_result(call, server.call_tool(call["name"], args.model_dump()))
+
+    def _approved(self, tool: str) -> tuple[McpServer, type[BaseModel]] | None:
+        for connection in self._connections:
+            if tool in connection.approved:
+                return connection.server, connection.approved[tool]
+        return None
 
     def _review_refund(self, call: ToolUse, principal: Principal) -> ToolResult | PendingAction:
         try:

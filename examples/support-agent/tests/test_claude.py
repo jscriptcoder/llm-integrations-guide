@@ -38,10 +38,15 @@ def test_claude_can_drive_either_agent() -> None:
 def test_claude_is_offered_exactly_the_tools_the_agent_has() -> None:
     api = FakeApi(lambda _: [text("Hi")])
 
-    make_model(api)([{"role": "user", "content": "Hi"}])
+    naive.run("Hi", model=make_model(api), store=make_store(), principal=SAM)
 
     tools = {tool["name"]: tool["input_schema"] for tool in api.requests[0]["tools"]}
-    assert sorted(tools) == ["get_order", "issue_refund", "read_latest_ticket"]
+    assert sorted(tools) == [
+        "get_order",
+        "issue_refund",
+        "read_latest_ticket",
+        "search_help_center",
+    ]
     assert sorted(tools["issue_refund"]["required"]) == ["amount", "order_id"]
 
 
@@ -60,14 +65,16 @@ def test_a_reply_that_did_not_finish_is_not_treated_as_an_answer(reason: str) ->
     model = make_model(FakeApi(lambda _: [text("Half an ans")], stop_reason=reason))
 
     with pytest.raises(ModelStopped, match=reason):
-        model([{"role": "user", "content": "Hi"}])
+        model([{"role": "user", "content": "Hi"}], [])
 
 
 def test_spending_is_counted_from_the_usage_the_api_reports() -> None:
     budget = Budget(limit_usd=10.0)
     api = FakeApi(lambda _: [text("Hi")], input_tokens=10_000, output_tokens=2_000)
 
-    ClaudeModel(client=api.client, model=MODEL, budget=budget)([{"role": "user", "content": "Hi"}])
+    ClaudeModel(client=api.client, model=MODEL, budget=budget)(
+        [{"role": "user", "content": "Hi"}], []
+    )
 
     assert budget.spent_usd == pytest.approx(0.04 + 0.04)
 
@@ -78,7 +85,7 @@ def test_a_refusal_is_still_paid_for() -> None:
 
     with pytest.raises(ModelStopped):
         ClaudeModel(client=api.client, model=MODEL, budget=budget)(
-            [{"role": "user", "content": "Hi"}]
+            [{"role": "user", "content": "Hi"}], []
         )
 
     assert budget.spent_usd == pytest.approx(0.04)
@@ -90,7 +97,7 @@ def test_a_call_that_could_break_the_limit_is_never_sent() -> None:
     model = make_model(api, limit_usd=0.16)
 
     with pytest.raises(BudgetExhausted):
-        model([{"role": "user", "content": "Hi"}])
+        model([{"role": "user", "content": "Hi"}], [])
 
     assert api.requests == []
 

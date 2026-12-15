@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from support_agent.messages import Message, Model, ModelContent
+from support_agent.messages import Message, Model, ModelContent, ToolDefinition
 
 
 class Listener:
@@ -12,7 +12,9 @@ class Listener:
         self._model = model
         self.messages: list[Message] = []
 
-    def __call__(self, messages: Sequence[Message], /) -> ModelContent:
-        content = self._model(messages)
+    def __call__(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], /
+    ) -> ModelContent:
+        content = self._model(messages, tools)
         self.messages = [*messages, {"role": "assistant", "content": content}]
         return content

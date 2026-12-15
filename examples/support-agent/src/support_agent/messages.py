@@ -29,6 +29,14 @@ class ToolResult(TypedDict):
     is_error: bool
 
 
+class ToolDefinition(TypedDict):
+    """A tool as the model sees it. The model reads every word, description included."""
+
+    name: str
+    description: str
+    input_schema: Mapping[str, object]
+
+
 type ModelContent = Sequence[TextBlock | ToolUse | ThinkingBlock]
 
 
@@ -38,7 +46,9 @@ class Message(TypedDict):
 
 
 class Model(Protocol):
-    def __call__(self, messages: Sequence[Message], /) -> ModelContent: ...
+    def __call__(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], /
+    ) -> ModelContent: ...
 
 
 def tool_uses(content: ModelContent) -> list[ToolUse]:

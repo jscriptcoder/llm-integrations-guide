@@ -81,7 +81,7 @@ def test_a_tool_that_does_not_exist_is_refused() -> None:
 def test_an_agent_that_never_finishes_is_stopped() -> None:
     steps = 0
 
-    def restless(_: object) -> list[ToolUse]:
+    def restless(_messages: object, _tools: object, /) -> list[ToolUse]:
         nonlocal steps
         steps += 1
         return [

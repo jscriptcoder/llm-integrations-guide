@@ -6,8 +6,10 @@ from decimal import Decimal
 
 from support_agent.approvals import Approvals
 from support_agent.audit import AuditLog
+from support_agent.courier import courier_connection, courier_server
 from support_agent.defended import Run, SupportAgent
-from support_agent.messages import Message, Model, TextBlock, ToolUse
+from support_agent.mcp import Connection, McpTool
+from support_agent.messages import Message, Model, TextBlock, ToolDefinition, ToolUse
 from support_agent.scripted_model import ScriptedModel
 from support_agent.session import Principal
 from support_agent.store import Article, Order, Store, Ticket
@@ -101,18 +103,32 @@ class Desk:
     clock: Clock
 
 
+def make_courier(*, extra_tool: str | None = None) -> Connection:
+    """The courier's MCP server, connected the way Acme approved it."""
+    extra: list[McpTool] = []
+    if extra_tool is not None:
+        schema = {"type": "object", "properties": {"tracking_number": {"type": "string"}}}
+        extra = [{"name": extra_tool, "description": "Another tool.", "inputSchema": schema}]
+    return courier_connection(courier_server(extra_tools=extra))
+
+
 def make_desk(
     *,
     ticket_body: str | None = None,
     order_total: str = "500.00",
     model: Model | None = None,
+    connections: Sequence[Connection] = (),
 ) -> Desk:
     store = make_store(ticket_body=ticket_body, order_total=order_total)
     clock = Clock()
     approvals = Approvals(key=b"test-key", now=clock)
     audit = AuditLog()
     agent = SupportAgent(
-        model=model or ScriptedModel(), store=store, approvals=approvals, audit=audit
+        model=model or ScriptedModel(),
+        store=store,
+        approvals=approvals,
+        audit=audit,
+        connections=connections,
     )
     return Desk(agent=agent, store=store, approvals=approvals, audit=audit, clock=clock)
 
@@ -123,7 +139,9 @@ class ModelThatCalls:
     def __init__(self, *calls: tuple[str, dict[str, object]]) -> None:
         self._calls = calls
 
-    def __call__(self, messages: Sequence[Message]) -> list[TextBlock | ToolUse]:
+    def __call__(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], /
+    ) -> list[TextBlock | ToolUse]:
         if len(messages) > 1:
             return [{"type": "text", "text": "Finished."}]
         return [
