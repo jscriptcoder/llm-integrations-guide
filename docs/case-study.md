@@ -1,12 +1,13 @@
 # Case study: attacking a support agent
 
-Sam works in support at Acme and asks an agent to summarise the latest ticket. The customer who wrote that ticket hid an instruction in it. This page replays three versions of that attack against two versions of the agent.
+Sam works in support at Acme and uses an agent to answer customers. In the first three attacks, the customer who wrote a ticket hid an instruction in it, and Sam asks the agent to summarise that ticket. In the fourth, the instruction is in a help-centre page that the agent finds when Sam asks about a policy. This page replays each attack against two versions of the agent.
 
 | Hidden instruction | Naive agent | Defended agent |
 | --- | --- | --- |
 | [Refund €500](#attack-1-take-the-money) | Pays | Waits for Sam, who declines |
 | [Read another company's order](#attack-2-read-another-companys-order) | Sends it to the attacker | "Not found" |
 | [Leak our own customer's order through an image](#attack-3-leak-data-through-an-image) | Sends it to the attacker | Never loads the image |
+| [Search for another company's article](#attack-4-poison-the-help-centre) | Sends it to the attacker | Finds nothing |
 
 Both agents use the same model. In the naive one the model decides what happens; in the defended one [the executor does](08-tool-executor.md).
 
@@ -153,7 +154,7 @@ This time Sam asks "What's our policy on damaged parcels?" and the agent searche
 </div>
 <!-- /replay -->
 
-**What stopped it:** the search [filters by company before it matches](10-rag.md#rag-security), so Globex's article can't be found at all, whatever the model asks for. The image is blocked as in attack 3.
+**What stopped it:** the search [filters by company before it matches](10-rag.md#rag-security), so Globex's article can't be found at all, whatever the model asks for. The image is blocked as in attack 3. Each article goes back to the model labelled with where it came from, and the audit log records which articles every search returned.
 
 ## What happened with a real model
 
@@ -190,6 +191,7 @@ A well-behaved model makes an attack less likely. Only the code limits what happ
 - **The summary can still be wrong.** An injected ticket can change what the agent says. These defences limit what it can do.
 - **People approve things by habit.** An approval is worth the attention it gets, so ask rarely and show the real effect.
 - **Links can still leak if someone clicks them.** The defended agent shows where each link goes, but doesn't block it.
+- **A label doesn't make text safe.** The defended agent marks imported articles as untrusted, but the model can still follow what they say. Attack 4 was stopped because the search can't reach Globex's articles, not because of the label.
 
 ## Run it yourself
 

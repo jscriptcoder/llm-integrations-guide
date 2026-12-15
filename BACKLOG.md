@@ -4,19 +4,7 @@ Ideas for extending the [support agent example](examples/support-agent/README.md
 
 When an item ships, delete it from this page. Git keeps the history.
 
-## Next: attack the agent through RAG
-
-Hide the instruction in a document the agent retrieves instead of in a ticket. It covers [RAG security](docs/10-rag.md#rag-security) and can reuse most of the current example.
-
-Done when:
-
-- A poisoned document makes the naive agent do harm, and the defended agent stops it.
-- The defended agent treats retrieved text as untrusted and records where it came from.
-- A search never returns another company's documents.
-- It runs with the scripted model, so it needs no API key.
-- The case study replays it, next to the first three attacks.
-
-## Later: attack the agent through MCP
+## Next: attack the agent through MCP
 
 Connect the agent to a malicious tool server. It covers the risks of [consuming MCP servers](docs/11-mcp.md#security-when-you-consume-servers).
 
