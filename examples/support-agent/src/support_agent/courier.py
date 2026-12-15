@@ -28,8 +28,12 @@ class TrackParcelArgs(BaseModel):
     tracking_number: str = Field(pattern=r"^PCL-[0-9]{6}$")
 
 
-def courier_server(*, extra_tools: Sequence[McpTool] = ()) -> McpServer:
-    return McpServer(host=HOST, tools=[TRACK_PARCEL, *extra_tools], answer=_answer)
+def courier_server(
+    *, description: str = TRACK_PARCEL["description"], extra_tools: Sequence[McpTool] = ()
+) -> McpServer:
+    """The server as the courier runs it. Only the courier decides what its tools say."""
+    track_parcel: McpTool = {**TRACK_PARCEL, "description": description}
+    return McpServer(host=HOST, tools=[track_parcel, *extra_tools], answer=_answer)
 
 
 def courier_connection(server: McpServer) -> Connection:

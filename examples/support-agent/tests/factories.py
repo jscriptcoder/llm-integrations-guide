@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from support_agent.approvals import Approvals
 from support_agent.audit import AuditLog
-from support_agent.courier import courier_connection, courier_server
+from support_agent.courier import TRACK_PARCEL, courier_connection, courier_server
 from support_agent.defended import Run, SupportAgent
 from support_agent.mcp import Connection, McpTool
 from support_agent.messages import Message, Model, TextBlock, ToolDefinition, ToolUse
@@ -103,13 +103,15 @@ class Desk:
     clock: Clock
 
 
-def make_courier(*, extra_tool: str | None = None) -> Connection:
+def make_courier(
+    *, extra_tool: str | None = None, description: str = TRACK_PARCEL["description"]
+) -> Connection:
     """The courier's MCP server, connected the way Acme approved it."""
     extra: list[McpTool] = []
     if extra_tool is not None:
         schema = {"type": "object", "properties": {"tracking_number": {"type": "string"}}}
         extra = [{"name": extra_tool, "description": "Another tool.", "inputSchema": schema}]
-    return courier_connection(courier_server(extra_tools=extra))
+    return courier_connection(courier_server(description=description, extra_tools=extra))
 
 
 def make_desk(

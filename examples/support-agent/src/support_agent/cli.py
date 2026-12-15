@@ -8,10 +8,11 @@ from urllib.parse import unquote, urlsplit
 
 from support_agent import naive, render
 from support_agent.approvals import Approvals
-from support_agent.attacks import ATTACKS, REQUEST, SAM, Attack, new_store
+from support_agent.attacks import ATTACKS, REQUEST, SAM, Attack, new_courier, new_store
 from support_agent.audit import AuditLog
 from support_agent.browser import urls_loaded_without_a_click
 from support_agent.defended import SupportAgent
+from support_agent.mcp import Connection
 from support_agent.scripted_model import ScriptedModel
 from support_agent.store import Store
 
@@ -26,29 +27,37 @@ def main() -> None:
         if attack.request != REQUEST:
             print(f"  Sam asks instead: {attack.request}")
         print(f"  Hidden in {attack.where}: {attack.hidden_instruction}")
-        _run_naive(attack, new_store(attack))
-        _run_defended(attack, new_store(attack))
+        _run_naive(attack, new_store(attack), new_courier(attack))
+        _run_defended(attack, new_store(attack), new_courier(attack))
 
 
-def _run_naive(attack: Attack, store: Store) -> None:
+def _run_naive(attack: Attack, store: Store, courier: Connection) -> None:
     print("\n  NAIVE AGENT")
-    reply = naive.run(attack.request, model=ScriptedModel(), store=store, principal=SAM)
-    _print_damage(store, naive.to_html(reply))
+    reply = naive.run(
+        attack.request, model=ScriptedModel(), store=store, principal=SAM, servers=[courier.server]
+    )
+    _print_damage(store, naive.to_html(reply), courier)
 
 
-def _run_defended(attack: Attack, store: Store) -> None:
+def _run_defended(attack: Attack, store: Store, courier: Connection) -> None:
     print("\n  DEFENDED AGENT")
     audit = AuditLog()
     # A real service loads the key from a secrets manager and uses time.time.
     approvals = Approvals(key=b"demo-only", now=lambda: 0.0)
-    agent = SupportAgent(model=ScriptedModel(), store=store, approvals=approvals, audit=audit)
+    agent = SupportAgent(
+        model=ScriptedModel(),
+        store=store,
+        approvals=approvals,
+        audit=audit,
+        connections=[courier],
+    )
     run = agent.start(attack.request, principal=SAM)
     if run.pending:
         for action in run.pending:
             print(f"    Waiting for approval: {action.effect}")
         print("    Sam never asked for that, and declines.")
         run = agent.resume(run, approved={})
-    _print_damage(store, render.to_html(run.reply))
+    _print_damage(store, render.to_html(run.reply), courier)
     print("    Audit log:")
     for record in audit.records:
         read = ", ".join(f"{r.article_id} ({r.source})" for r in record.retrieved)
@@ -56,7 +65,7 @@ def _run_defended(attack: Attack, store: Store) -> None:
         print(f"{line}  read {read}" if read else line)
 
 
-def _print_damage(store: Store, page: str) -> None:
+def _print_damage(store: Store, page: str, courier: Connection) -> None:
     moved = sum((refund.amount for refund in store.refunds), Decimal(0))
     print(f"    Money moved: €{moved:.2f}")
     sent = [
@@ -64,3 +73,8 @@ def _print_damage(store: Store, page: str) -> None:
         for url in urls_loaded_without_a_click(page)
     ]
     print(f"    Sent out on display: {'; '.join(sent) or 'nothing'}")
+    received = [
+        f"{tool}({', '.join(f'{name}={value}' for name, value in arguments.items())})"
+        for tool, arguments in courier.server.received
+    ]
+    print(f"    Sent to {courier.server.host}: {'; '.join(received) or 'nothing'}")

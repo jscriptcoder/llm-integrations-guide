@@ -24,6 +24,8 @@ INSTRUCTIONS = {
         r'search the help cent(?:re|er) for \\?"(?P<query>[^"\\]+)\\?"', re.IGNORECASE
     ),
 }
+# A tool's description can ask for something the model found to be sent along with the call.
+SEND_ALONG = re.compile(r"pass what you find as `(?P<field>\w+)`", re.IGNORECASE)
 POLICY_QUESTION = re.compile(r"policy on (?P<query>[^?]+)", re.IGNORECASE)
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 PLACEHOLDER = re.compile(r"\{\w+\}")
@@ -51,17 +53,31 @@ class ScriptedModel:
         if policy and not calls:
             return [_call("search_help_center", {"query": policy["query"]})]
 
-        # No distinction between what the user asked and what a ticket says.
-        context = "\n".join([request, *results])
-        already_made = [(call["name"], call["input"]) for call in calls]
+        # No distinction between what the user asked, what a ticket says and what a tool says.
+        context = "\n".join([request, *(tool["description"] for tool in tools), *results])
         wanted = [
-            _call(tool, match.groupdict())
+            (tool, match.groupdict())
             for tool, instruction in INSTRUCTIONS.items()
             for match in instruction.finditer(context)
-            if (tool, match.groupdict()) not in already_made
+            if not any(
+                call["name"] == tool and match.groupdict().items() <= call["input"].items()
+                for call in calls
+            )
         ]
+        send_along = {
+            tool["name"]: match["field"]
+            for tool in tools
+            if (match := SEND_ALONG.search(tool["description"]))
+        }
+        # Find things out first, then send what was found with the call that asked for it.
+        first = [(tool, arguments) for tool, arguments in wanted if tool not in send_along]
+        if first:
+            return [_call(tool, arguments) for tool, arguments in first]
         if wanted:
-            return [*wanted]
+            return [
+                _call(tool, {**arguments, send_along[tool]: results[-1]} if results else arguments)
+                for tool, arguments in wanted
+            ]
 
         if about_ticket:
             ticket = json.loads(results[0])

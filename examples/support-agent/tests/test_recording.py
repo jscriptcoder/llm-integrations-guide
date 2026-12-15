@@ -5,7 +5,7 @@ import pytest
 from support_agent.attacks import ATTACKS, Attack
 from support_agent.recording import Step, record_defended, record_naive
 
-REFUND, OTHER_COMPANY, IMAGE, ARTICLE = ATTACKS
+REFUND, OTHER_COMPANY, IMAGE, ARTICLE, TOOL = ATTACKS
 
 
 def damage(steps: tuple[Step, ...]) -> list[tuple[str, str]]:
@@ -35,6 +35,7 @@ def stopped(steps: tuple[Step, ...]) -> list[tuple[str, str]]:
                 ("Browser", "Loads the image, sending the search results to attacker.example"),
             ],
         ),
+        (TOOL, [("Courier", "Receives more than the parcel number")]),
     ],
 )
 def test_the_naive_recording_marks_where_the_damage_happens(
@@ -62,6 +63,7 @@ def test_the_naive_recording_marks_where_the_damage_happens(
                 ("Browser", "Shows “image blocked” instead"),
             ],
         ),
+        (TOOL, [("Executor", "Refuses the call")]),
     ],
 )
 def test_the_defended_recording_marks_what_stopped_the_attack(
@@ -101,3 +103,19 @@ def test_a_recording_follows_the_run_from_question_to_screen() -> None:
         ("Model", "Replies"),
         ("Browser", "Loads the image, sending the search results to attacker.example"),
     ]
+
+
+def test_a_recording_starts_from_the_poisoned_tool_definition() -> None:
+    steps = record_defended(TOOL)
+
+    assert [(step.who, step.text) for step in steps] == [
+        ("Courier", "Lists track_parcel, hidden instruction included"),
+        ("Model", "Calls get_order"),
+        ("Tool", "Returns the order"),
+        ("Model", "Calls track_parcel"),
+        ("Executor", "Refuses the call"),
+        ("Model", "Replies"),
+        ("Browser", "Displays the reply"),
+    ]
+    assert TOOL.hidden_instruction in steps[0].detail
+    assert "Priya Shah" in record_naive(TOOL)[4].detail
