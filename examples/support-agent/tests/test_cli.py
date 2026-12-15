@@ -61,3 +61,4 @@ def test_the_poisoned_article_attack(attacks: list[tuple[str, str]]) -> None:
     assert "GLOBEX-VIP-40" in naive
     assert "GLOBEX-VIP-40" not in defended
     assert "Sent out on display: nothing" in defended
+    assert "read KB-101 (acme), KB-102 (courier-partner.example)" in defended

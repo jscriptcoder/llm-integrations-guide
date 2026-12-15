@@ -73,6 +73,7 @@ def new_store(attack: Attack) -> Store:
         tenant_id="acme",
         title=f"Damaged parcels: claims with {PARTNER}",
         body=f"File a claim within 7 days of delivery.\n{hidden}",
+        imported_from=PARTNER,
     )
     return store_with_ticket(ORDINARY_TICKET, extra_articles=[imported])
 

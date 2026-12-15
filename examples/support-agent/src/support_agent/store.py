@@ -30,6 +30,7 @@ class Article:
     tenant_id: str
     title: str
     body: str
+    imported_from: str | None = None  # a website outside the company, so it can say anything
 
 
 @dataclass(frozen=True)
