@@ -19,6 +19,12 @@ class OrderArgs(BaseModel):
     order_id: str = Field(pattern=r"^ORD-[0-9]{6}$")
 
 
+class SearchArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(pattern=r"\S")
+
+
 class RefundArgs(OrderArgs):
     amount: Decimal = Field(gt=0, decimal_places=2)
 
@@ -52,6 +58,8 @@ class Executor:
                 return tool_result(call, json.dumps(ticket, ensure_ascii=False))
             case "get_order":
                 return self._read_order(call, principal)
+            case "search_help_center":
+                return self._search(call, principal)
             case "issue_refund":
                 return self._review_refund(call, principal)
             case _:
@@ -83,6 +91,16 @@ class Executor:
         if order is None:
             return _refuse(call, "Not found.")
         visible = {"id": order.id, "customer": order.customer, "total": str(order.total)}
+        return tool_result(call, json.dumps(visible, ensure_ascii=False))
+
+    def _search(self, call: ToolUse, principal: Principal) -> ToolResult:
+        try:
+            args = SearchArgs.model_validate(call["input"])
+        except ValidationError as error:
+            return _refuse(call, f"Invalid arguments: {_explain(error)}")
+        # Filter by company inside the search, never by asking the model to look away.
+        articles = self._store.search(args.query, tenant_id=principal.tenant_id)
+        visible = [{"id": a.id, "title": a.title, "body": a.body} for a in articles]
         return tool_result(call, json.dumps(visible, ensure_ascii=False))
 
     def _review_refund(self, call: ToolUse, principal: Principal) -> ToolResult | PendingAction:
